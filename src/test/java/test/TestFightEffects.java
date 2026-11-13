@@ -546,6 +546,59 @@ public class TestFightEffects extends FightTestBase {
 	}
 
 	@Test
+	public void fireworkMortarFiresOverObstacles() throws Exception {
+		initFightOnly();
+		var state = fight.getState();
+		var map = state.getMap();
+		var caster = state.getOrder().current();
+		var target = caster == leek1 ? leek2 : leek1;
+		var mortar = Weapons.getWeapon("firework_mortar");
+		var grenade = Weapons.getWeapon("grenade_launcher");
+		Assert.assertFalse("Tir en cloche : pas de ligne de vue", mortar.getAttack().needLos());
+		caster.addWeapon(mortar);
+		caster.setWeapon(mortar);
+		caster.setTP(mortar.getCost() * 2);
+		caster.refillTP();
+
+		// Deux cases libres à portée du mortier, dont la ligne est coupée par un obstacle
+		Cell from = null, to = null;
+		search:
+		for (Cell a : map.getCells()) {
+			if (!a.available(map)) continue;
+			for (Cell b : map.getCells()) {
+				if (a == b || !b.available(map)) continue;
+				int d = Pathfinding.getCaseDistance(a, b);
+				if (d < mortar.getAttack().getMinRange() || d > mortar.getAttack().getMaxRange()) continue;
+				if (!map.verifyLoS(a, b, grenade.getAttack()) && map.canUseAttack(a, b, mortar.getAttack())) {
+					from = a;
+					to = b;
+					break search;
+				}
+			}
+		}
+		Assert.assertNotNull("Une cible cachée derrière un obstacle", from);
+		state.teleportEntity(target, to, target, 0);
+		state.teleportEntity(caster, from, caster, 0);
+
+		int life = target.getLife();
+		int result = state.useWeapon(caster, target.getCell());
+		Assert.assertTrue("Le tir passe par-dessus l'obstacle : " + result, result > 0);
+		Assert.assertTrue("La cible est touchée", target.getLife() < life);
+
+		// Trop près : sous la portée minimale, le mortier ne tire pas
+		Cell near = null;
+		for (Cell c : map.getCells()) {
+			if (c.available(map) && Pathfinding.getCaseDistance(target.getCell(), c) < mortar.getAttack().getMinRange()) {
+				near = c;
+				break;
+			}
+		}
+		Assert.assertNotNull(near);
+		state.teleportEntity(caster, near, caster, 0);
+		Assert.assertTrue("Refusé sous la portée minimale", state.useWeapon(caster, target.getCell()) <= 0);
+	}
+
+	@Test
 	public void sterileEntityCannotSummon() throws Exception {
 		initFightOnly();
 		var state = fight.getState();

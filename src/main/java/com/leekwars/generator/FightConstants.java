@@ -202,6 +202,7 @@ public enum FightConstants implements ILeekConstant {
 	WEAPON_DESERT_SABER(429, Type.INT),
 	WEAPON_SUN_SPEAR(440, Type.INT),
 	WEAPON_GLOWING_SABER(609, Type.INT),
+	WEAPON_FIREWORK_MORTAR(626, Type.INT),
 	WEAPON_PLUTONIUM_BAZOOKA(506, Type.INT),
 
 	// Messages
