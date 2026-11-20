@@ -58,8 +58,16 @@ entiers LeekScript font **64 bits** quand les opérateurs bitwise de JS travaill
 
 Un combat doit se rejouer à l'identique depuis sa seed. Le RNG est seedé et gelé, l'horloge
 murale figée, et côté Python `pythonDeterminismGuard` reroute aussi `os.urandom`,
-`SystemRandom` et `uuid4`. `random.randrange()` est donc déterministe et se recommande sans
-réserve dans la documentation joueur.
+`SystemRandom`, `uuid4` et les `random.Random()` créés sans graine. `random.randrange()` est
+donc déterministe et se recommande sans réserve dans la documentation joueur.
+
+Seul trou connu : la classe C de base (`_random.Random()`, `random.Random.__mro__[1]`) se seede
+depuis l'OS. L'option `python.InitializationEntropySource` le fermerait, mais la politique
+`ISOLATED` la refuse.
+
+Les préludes ne laissent aucun nom interne au joueur (`__lw_*`, `_lw_*`), sauf `__lw_real` et
+`__lw_counter`. `TestPolyglotSecurity` le vérifie et fige les suites aléatoires d'une seed : un
+tirage déplacé change tous les combats rejoués.
 
 ## Points de vigilance
 

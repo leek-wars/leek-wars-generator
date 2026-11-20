@@ -924,7 +924,9 @@ public class PolyglotEntityAI extends EntityAI {
 	// RNG seede + gele (non reassignable) + horloge murale fixe. Sinon une IA pourrait reintroduire
 	// du non-determinisme (Math.random reassigne, new Date(), Date.now), cassant la reproductibilite.
 	private static final String JS_DETERMINISM_GUARD =
-		"Object.defineProperty(Math,'random',{value:function(){return __lw_random();},writable:false,configurable:false});"
+		// Le binding hote est capture puis retire du global : le joueur ne voit que Math.random.
+		"(function(r){Object.defineProperty(Math,'random',{value:function(){return r();},writable:false,configurable:false});})(globalThis.__lw_random);"
+		+ "try{delete globalThis.__lw_random;}catch(e){}"
 		+ "(function(){var F=0;var D=Date;var L=function(){if(arguments.length===0)return new D(F);return new D(...arguments);};"
 		+ "L.now=function(){return F;};L.parse=D.parse;L.UTC=D.UTC;L.prototype=D.prototype;"
 		// On scelle aussi D.prototype.constructor -> L : sinon (new Date()).constructor et Date.prototype.constructor
@@ -952,7 +954,7 @@ public class PolyglotEntityAI extends EntityAI {
 	 */
 	private static final String JS_CHARGE_GUARD =
 		// Mode strict : un receveur null ou primitif arrive tel quel aux enveloppes, comme au natif.
-		"(function(){'use strict';var C=globalThis.__lw_charge;if(!C)return;"
+		"(function(){'use strict';var C=globalThis.__lw_charge;if(!C)return;try{delete globalThis.__lw_charge;}catch(e){}"
 		+ "var acc=0;var FLUSH=4096;function ch(n){acc+=n;if(acc>=FLUSH){C(acc);acc=0;}}"
 		// Appels par Reflect.apply/construct CAPTURES ici : o.apply se resolvait sur Function.prototype au
 		// moment de l'appel, et un apply redefini par le joueur sautait la facturation des copies.
@@ -1084,7 +1086,10 @@ public class PolyglotEntityAI extends EntityAI {
 		+ "    _lwb.__lw_ch = _ch\n"
 		+ "    _lwb.__lw_pending = lambda: _acc[0]\n"
 		+ "    _lwb.__lw_flush = _flush\n"
-		+ "_lw_install()\n";
+		+ "_lw_install()\n"
+		// _C garde la reference : ni le binding hote ni l'installeur n'ont a rester visibles du joueur.
+		+ "for _lw_n in ('__lw_charge', '_lw_install', '_lwb', '_lw_n'):\n"
+		+ "    globals().pop(_lw_n, None)\n";
 
 
 	/**
@@ -1458,7 +1463,8 @@ public class PolyglotEntityAI extends EntityAI {
 			long seed = getRandom().getLong(0, Integer.MAX_VALUE - 1);
 			context.getBindings(languageId).putMember("__lw_charge", chargeProxy());
 			context.getBindings(languageId).putMember("__lw_stdcosts_json", stdCostsJson());
-			evalPrelude("determinism", pythonDeterminismGuard(seed));
+			evalPrelude("determinism", PY_DETERMINISM_GUARD);
+			evalPrelude("determinism-seed", pythonDeterminismCall(seed));
 			evalPrelude("charge", PY_CHARGE_GUARD);
 			evalPrelude("console", PY_CONSOLE_SETUP);
 			if (PY_OBJECT_API != null) {
@@ -1510,12 +1516,11 @@ public class PolyglotEntityAI extends EntityAI {
 
 	/**
 	 * Garde Python : seede random, ET re-route toutes les sources d'entropie OS (os.urandom,
-	 * SystemRandom, random.seed() sans argument, et uuid4 par transitivite via os.urandom) vers un PRNG
+	 * SystemRandom, random.seed() ou random.Random() sans argument, et uuid4 par transitivite via os.urandom) vers un PRNG
 	 * seede, et fige l'horloge. Sans cela un simple {@code import os; os.urandom(1)} contournerait
 	 * silencieusement la seed.
 	 */
-	private static String pythonDeterminismGuard(long seed) {
-		return
+	private static final String PY_DETERMINISM_GUARD =
 			// On importe+patche ICI les modules sensibles (random/os/time ; datetime en Python pur) AVANT tout
 			// montage des fichiers du joueur : une fois en cache dans sys.modules, un `import random`
 			// renverra la version seedee meme si le joueur a un fichier random.py (Python consulte
@@ -1529,28 +1534,41 @@ public class PolyglotEntityAI extends EntityAI {
 			// la panne de #4627/#4747/#4999. Mesure par TestPythonSetupPressure (bissection des
 			// etapes du setup) : sans cet import, 300 contextes ne fuient plus rien. uuid4 reste
 			// deterministe sans patch : il tire ses 16 octets de os.urandom, patche ci-dessous.
+			// Corps dans une fonction : aucun nom interne ne reste dans les globals du joueur. Source
+			// CONSTANTE (compilee une fois par l'engine partage), la graine arrive par pythonDeterminismCall.
 			"import sys\n"
 			+ "import os, random, time\n"
-			+ "_lw_r = random.Random(" + seed + ")\n"
-			+ "os.urandom = lambda n: bytes(_lw_r.getrandbits(8) for _ in range(n))\n"
-			+ "random.SystemRandom = random.Random\n"
-			+ "_lw_seed = random.seed\n"
-			+ "def _lw_seed_guard(a=None, *ar, **kw):\n    return _lw_seed(" + seed + " if a is None else a, *ar, **kw)\n"
-			+ "random.seed = _lw_seed_guard\n"
-			+ "random.seed(" + seed + ")\n"
-			+ "time.time = lambda: 0.0\ntime.monotonic = lambda: 0.0\ntime.perf_counter = lambda: 0.0\n"
-			+ "time.time_ns = lambda: 0\ntime.monotonic_ns = lambda: 0\ntime.perf_counter_ns = lambda: 0\n"
+			+ "def _lw_determinism(seed):\n"
+			+ "    r = random.Random(seed)\n"
+			+ "    os.urandom = lambda n: bytes(r.getrandbits(8) for _ in range(n))\n"
+			+ "    random.SystemRandom = random.Random\n"
+			+ "    module_seed = random.seed\n"
+			+ "    def seed_guard(a=None, *ar, **kw):\n        return module_seed(seed if a is None else a, *ar, **kw)\n"
+			+ "    random.seed = seed_guard\n"
+			+ "    random.seed(seed)\n"
+			// Instance sans graine (random.Random(), SystemRandom(), r.seed()) : seedee depuis l'OS sans
+			// passer par os.urandom. Flux a part, cree au premier besoin (os.urandom inchange). Trou
+			// restant (_random.Random) : cf CLAUDE.md.
+			+ "    instances = []\n"
+			+ "    instance_seed = random.Random.seed\n"
+			+ "    def instance_seed_guard(self, a=None, version=2):\n"
+			+ "        if a is None:\n"
+			+ "            if not instances:\n"
+			+ "                instances.append(random.Random(seed + 1))\n"
+			+ "            a = instances[0].getrandbits(64)\n"
+			+ "        return instance_seed(self, a, version)\n"
+			+ "    random.Random.seed = instance_seed_guard\n"
+			+ "    time.time = lambda: 0.0\n    time.monotonic = lambda: 0.0\n    time.perf_counter = lambda: 0.0\n"
+			+ "    time.time_ns = lambda: 0\n    time.monotonic_ns = lambda: 0\n    time.perf_counter_ns = lambda: 0\n"
 			// Temps processeur : il depend de la charge du worker, comme l'horloge murale (GraalPy n'a ni
 			// clock_gettime ni os.times).
-			+ "time.process_time = lambda: 0.0\ntime.thread_time = lambda: 0.0\n"
-			+ "time.process_time_ns = lambda: 0\ntime.thread_time_ns = lambda: 0\n"
+			+ "    time.process_time = lambda: 0.0\n    time.thread_time = lambda: 0.0\n"
+			+ "    time.process_time_ns = lambda: 0\n    time.thread_time_ns = lambda: 0\n"
 			// Attendre est interdit : l'image isolate refuse deja sleep, verrous, files et pipes avec ce
 			// message (cf WAIT_FORBIDDEN_MESSAGE) ; doublon pour une image qui ne le ferait pas.
-			+ "def sleep(secs):\n    raise RuntimeError('" + WAIT_FORBIDDEN_MESSAGE + "')\n"
-			+ "time.sleep = sleep\ndel sleep\n"
-			// Heure locale et UTC figees, et ce qui les formate sans date (le module est passe en
-			// parametre : les fonctions ne dependent pas des globales, que l'IA partage)
-			+ "def _lw_freeze_clock(time):\n"
+			+ "    def sleep(secs):\n        raise RuntimeError('" + WAIT_FORBIDDEN_MESSAGE + "')\n"
+			+ "    time.sleep = sleep\n"
+			// Heure locale et UTC figees, et ce qui les formate sans date
 			+ "    frozen = time.struct_time((2020, 1, 1, 0, 0, 0, 2, 1, 0))\n"
 			+ "    strftime, asctime = time.strftime, time.asctime\n"
 			+ "    time.gmtime = lambda secs=None: frozen\n"
@@ -1558,12 +1576,19 @@ public class PolyglotEntityAI extends EntityAI {
 			+ "    time.strftime = lambda format, t=None: strftime(format, frozen if t is None else t)\n"
 			+ "    time.asctime = lambda t=None: asctime(frozen if t is None else t)\n"
 			+ "    time.ctime = lambda secs=None: asctime(frozen)\n"
-			+ "_lw_freeze_clock(time)\n"
-			+ "del _lw_freeze_clock\n"
 			// datetime en Python pur : sans _datetime, datetime.py charge _pydatetime a son premier import
 			// (pas ici : ~50 ms par contexte), dont les classes lisent l'heure par le module time fige.
 			+ "sys.modules.pop('datetime', None)\n"
 			+ "sys.modules['_datetime'] = None\n";
+
+	/** Seule partie du garde propre au contexte : l'appel avec la graine du combat. */
+	private static String pythonDeterminismCall(long seed) {
+		return "_lw_determinism(" + seed + ")\ndel _lw_determinism\n";
+	}
+
+	/** Garde complet en une seule source (bissection de TestPythonSetupPressure). */
+	private static String pythonDeterminismGuard(long seed) {
+		return PY_DETERMINISM_GUARD + pythonDeterminismCall(seed);
 	}
 
 	@Override

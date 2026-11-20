@@ -37,6 +37,14 @@ public class TestPolyglotSecurity extends FightTestBase {
 		return ai;
 	}
 
+	/** Meme seed -> meme resultat, seed differente -> resultat different. Renvoie le tirage de la seed 5. */
+	private Object assertSeedDeterministic(PolyglotSandbox sb, String lang, String src) throws Exception {
+		Object ra = ai(sb, lang, src, 5).runIA();
+		Assert.assertEquals("meme seed -> meme tirage : " + src, ra, ai(sb, lang, src, 5).runIA());
+		Assert.assertNotEquals("seed differente -> tirage different : " + src, ra, ai(sb, lang, src, 6).runIA());
+		return ra;
+	}
+
 	private void assertThrows(PolyglotEntityAI ai) throws Exception {
 		try {
 			ai.runIA();
@@ -76,12 +84,8 @@ public class TestPolyglotSecurity extends FightTestBase {
 		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
 			// Tentative de reecraser Math.random : doit etre ignoree (gele), et rester seede.
 			String src = "function turn(){ try { Math.random = function(){ return 0.999; }; } catch(e){} return Math.random(); }";
-			double ra = ((Number) ai(sb, "js", src, 5).runIA()).doubleValue();
-			double rb = ((Number) ai(sb, "js", src, 5).runIA()).doubleValue();
-			double rc = ((Number) ai(sb, "js", src, 6).runIA()).doubleValue();
-			Assert.assertEquals("meme seed -> meme tirage", ra, rb, 0.0);
+			double ra = ((Number) assertSeedDeterministic(sb, "js", src)).doubleValue();
 			Assert.assertNotEquals("la reassignation de Math.random doit etre ignoree (gele)", 0.999, ra, 0.0);
-			Assert.assertNotEquals("seed differente -> tirage different", ra, rc, 0.0);
 		}
 	}
 
@@ -112,11 +116,7 @@ public class TestPolyglotSecurity extends FightTestBase {
 		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
 			// Le vecteur CRITICAL : os.urandom doit etre re-route vers un PRNG seede.
 			String src = "def turn():\n    import os\n    return os.urandom(8).hex()\n";
-			String ra = (String) ai(sb, "python", src, 5).runIA();
-			String rb = (String) ai(sb, "python", src, 5).runIA();
-			String rc = (String) ai(sb, "python", src, 6).runIA();
-			Assert.assertEquals("meme seed -> meme os.urandom", ra, rb);
-			Assert.assertNotEquals("seed differente -> os.urandom different", ra, rc);
+			assertSeedDeterministic(sb, "python", src);
 		}
 	}
 
@@ -129,6 +129,50 @@ public class TestPolyglotSecurity extends FightTestBase {
 			Object ra = ai(sb, "python", src, 5).runIA();
 			Object rb = ai(sb, "python", src, 5).runIA();
 			Assert.assertEquals(((Number) ra).doubleValue(), ((Number) rb).doubleValue(), 0.0);
+		}
+	}
+
+	@Test
+	public void randomStreamsAreUnchanged() throws Exception {
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			// Valeurs figees : toute retouche des gardes qui deplace un tirage change les combats rejoues.
+			Assert.assertEquals("[0.016285143319398454, 0.9226703770041715, 292189711, '04efecb145078919']", ai(sb, "python",
+				"import random, os\nrandom.seed()\nstr([random.random(), random.random(), random.randint(0, 10**9), os.urandom(8).hex()])", 5).runIA());
+			Assert.assertEquals("0.730519863614471,0.08825840967622589", ai(sb, "js", "[Math.random(), Math.random()].join(',')", 5).runIA());
+		}
+	}
+
+	@Test
+	public void pythonFreshRandomInstancesAreDeterministic() throws Exception {
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			// Une instance neuve sans graine se seedait depuis l'entropie OS (hors os.urandom).
+			assertSeedDeterministic(sb, "python", "import random\nrandom.Random().random()");
+			assertSeedDeterministic(sb, "python", "import random\nrandom.SystemRandom().random()");
+			assertSeedDeterministic(sb, "python", "import random\nr = random.Random(1)\nr.seed()\nr.random()");
+		}
+	}
+
+	// ---------- Plomberie interne : invisible du joueur ----------
+	// Sauf __lw_real (miroir reecrit par l'hote a chaque appel) et, en JS seulement, __lw_counter
+	// (scelle en lecture seule ; le prelude Python le supprime).
+
+	@Test
+	public void jsInternalHooksNotExposed() throws Exception {
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			Assert.assertEquals("", ai(sb, "js",
+				"Object.getOwnPropertyNames(globalThis).filter(function(n){return n.indexOf('__lw')===0&&n!=='__lw_real'&&n!=='__lw_counter';}).sort().join(',')", 1).runIA());
+		}
+	}
+
+	@Test
+	public void pythonInternalNamesNotExposed() throws Exception {
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			Assert.assertEquals("", ai(sb, "python",
+				"','.join(sorted(n for n in globals() if n.lower().startswith(('_lw', '__lw')) and n != '__lw_real'))", 1).runIA());
 		}
 	}
 

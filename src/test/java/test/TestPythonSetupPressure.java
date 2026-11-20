@@ -182,11 +182,14 @@ public class TestPythonSetupPressure extends FightTestBase {
 			java.lang.reflect.Method m = PolyglotEntityAI.class.getDeclaredMethod("pythonDeterminismGuard", long.class);
 			m.setAccessible(true);
 			String guard = (String) m.invoke(null, (long) i);
-			int dt = guard.indexOf("try:\n");
+			// Le garde est une fonction _lw_determinism(seed) suivie de son appel : on coupe son corps
+			// au bloc datetime et on garde l'appel de chaque cote.
+			int dt = guard.indexOf("    try:\n");
+			int call = guard.indexOf("_lw_determinism(", dt);
 			String imports = "import sys\nimport os, random, uuid, time, datetime\n";
 			if (STEPS.contains("guard-imports")) c.eval(LANG, imports);
-			if (STEPS.contains("guard-pre")) c.eval(LANG, guard.substring(0, dt));
-			if (STEPS.contains("guard-dt")) c.eval(LANG, imports + guard.substring(dt));
+			if (STEPS.contains("guard-pre")) c.eval(LANG, guard.substring(0, dt) + guard.substring(call));
+			if (STEPS.contains("guard-dt")) c.eval(LANG, imports + "def _lw_dt():\n" + guard.substring(dt, call) + "_lw_dt()\n");
 		}
 		// import:<module> : un import de la stdlib isole (bissection des imports de la garde).
 		for (String step : STEPS) {
