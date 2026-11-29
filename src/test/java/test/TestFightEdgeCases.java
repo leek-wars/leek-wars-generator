@@ -5,8 +5,10 @@ import java.util.HashMap;
 import org.junit.Assert;
 import org.junit.Test;
 
+import com.leekwars.generator.action.Action;
 import com.leekwars.generator.fight.Fight;
 import com.leekwars.generator.leek.Leek;
+import com.leekwars.generator.state.State;
 
 /**
  * Edge cases & oddities — probing the engine for unexpected behaviors,
@@ -154,9 +156,8 @@ public class TestFightEdgeCases extends FightTestBase {
 		String turn = leek1.getRegister("turn");
 		Assert.assertNotNull(turn);
 		System.out.println("[INFO] getTurn() in afterFight = " + turn);
-		// Fight ran 64 turns + extra increment — should be ≥64
-		int t = Integer.parseInt(turn);
-		Assert.assertTrue("Turn in afterFight should be high: " + t, t >= 64);
+		// Le compteur dépasse la limite d'un cran : ce que voient les IA en afterFight, à garder
+		Assert.assertEquals(Fight.MAX_TURNS + 1, Integer.parseInt(turn));
 	}
 
 	@Test
@@ -165,15 +166,27 @@ public class TestFightEdgeCases extends FightTestBase {
 		attachAI(leek2, "");
 		runFight();
 		Assert.assertEquals(Fight.MAX_TURNS, fight.getDuration());
+		Assert.assertEquals(Fight.MAX_TURNS, lastNewTurn());
 	}
 
 	@Test
-	public void durationFollowsAShorterTurnLimit() throws Exception {
+	public void aShorterTurnLimitStopsTheFightAndItsLogThere() throws Exception {
 		attachAI(leek1, "");
 		attachAI(leek2, "");
 		fight.setMaxTurns(3);
 		runFight();
 		Assert.assertEquals(3, fight.getDuration());
+		Assert.assertEquals(3, lastNewTurn());
+		Assert.assertEquals(State.STATE_FINISHED, fight.getState().getState());
+	}
+
+	// Numéro du dernier tour annoncé dans le journal du combat (ActionNewTurn : [NEW_TURN, tour])
+	private int lastNewTurn() {
+		int last = 0;
+		for (var action : fight.getState().getActions().toJSON().get("actions")) {
+			if (action.get(0).asInt() == Action.NEW_TURN) last = action.get(1).asInt();
+		}
+		return last;
 	}
 
 	// ---------- say() in hooks ----------

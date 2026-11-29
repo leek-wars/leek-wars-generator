@@ -145,6 +145,8 @@ public class State {
 	private final int fullType;
 	private int mStartFarmer = -1;
 	private int lastTurn = 0;
+	// Limite de tours du combat : MAX_TURNS, sauf scénario qui en fixe une autre (cf. Fight.setMaxTurns)
+	private int maxTurns = MAX_TURNS;
 	private int colossusMultiplier = 0;
 	private Date date;
 	private Map map;
@@ -228,6 +230,7 @@ public class State {
 		this.mNextEntityId = state.mNextEntityId;
 		this.mStartFarmer = state.mStartFarmer;
 		this.lastTurn = state.lastTurn;
+		this.maxTurns = state.maxTurns;
 		this.date = state.date;
 		this.mLeekDatas = state.mLeekDatas;
 		this.executionTime = state.executionTime;
@@ -1095,7 +1098,7 @@ public class State {
 
 			if (order.next()) {
 
-				if (lastTurn != order.getTurn() && order.getTurn() <= State.MAX_TURNS) {
+				if (lastTurn != order.getTurn() && order.getTurn() <= maxTurns) {
 					actions.log(new ActionNewTurn(order.getTurn()));
 					lastTurn = order.getTurn();
 					// System.out.println("Turn " + order.getTurn());
@@ -1830,6 +1833,10 @@ public class State {
 
 	public Date getDate() {
 		return date;
+	}
+
+	public void setMaxTurns(int maxTurns) {
+		this.maxTurns = maxTurns;
 	}
 
 	public void setStatisticsManager(StatisticsManager statisticsManager) {

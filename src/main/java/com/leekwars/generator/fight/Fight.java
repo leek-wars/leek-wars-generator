@@ -244,7 +244,7 @@ public class Fight {
 			}
 		}
 		// Si match nul
-		if (state.getOrder().getTurn() == Fight.MAX_TURNS + 1) {
+		if (state.getOrder().getTurn() == max_turns + 1) {
 			finishFight();
 		}
 
@@ -565,12 +565,14 @@ public class Fight {
 
 	public void setMaxTurns(int max_turns) {
 		this.max_turns = max_turns;
+		state.setMaxTurns(max_turns);
 	}
 
 	// Le dernier tour joué : un combat mené jusqu'à la limite laisse le compteur un cran au-delà
-	// (getTurn() vaut alors max_turns + 1 pour les IA en afterFight)
+	// (getTurn() vaut alors max_turns + 1 pour les IA en afterFight). Au moins 1, comme avant, pour
+	// une limite nulle ou négative.
 	public int getDuration() {
-		return Math.min(state.getOrder().getTurn(), max_turns);
+		return Math.max(1, Math.min(getTurn(), max_turns));
 	}
 
 	public State getState() {
