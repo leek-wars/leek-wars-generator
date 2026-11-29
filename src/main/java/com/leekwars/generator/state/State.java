@@ -145,7 +145,6 @@ public class State {
 	private final int fullType;
 	private int mStartFarmer = -1;
 	private int lastTurn = 0;
-	// Limite de tours du combat : MAX_TURNS, sauf scénario qui en fixe une autre (Fight.setMaxTurns)
 	private int maxTurns = MAX_TURNS;
 	private int colossusMultiplier = 0;
 	private Date date;
@@ -1837,6 +1836,12 @@ public class State {
 
 	public int getMaxTurns() {
 		return maxTurns;
+	}
+
+	// Le dernier tour joué, celui que le journal annonce en dernier (le tour 1 ne l'est pas) : un
+	// combat mené jusqu'à la limite laisse le compteur de tours un cran au-delà.
+	public int getDuration() {
+		return Math.max(1, lastTurn);
 	}
 
 	public void setMaxTurns(int maxTurns) {

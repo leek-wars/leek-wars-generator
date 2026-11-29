@@ -149,24 +149,14 @@ public class TestFightEdgeCases extends FightTestBase {
 	}
 
 	@Test
-	public void getTurnInAfterFightIsOnePastTheLimit() throws Exception {
+	public void aFightRunToTheTurnLimitLastsItsLastTurnPlayed() throws Exception {
 		attachAI(leek1, "function afterFight() { setRegister('turn', '' + getTurn()); }");
-		attachAI(leek2, "");
-		runFight();
-		String turn = leek1.getRegister("turn");
-		Assert.assertNotNull(turn);
-		System.out.println("[INFO] getTurn() in afterFight = " + turn);
-		// Le compteur dépasse la limite d'un cran : ce que voient les IA en afterFight, à garder
-		Assert.assertEquals(Fight.MAX_TURNS + 1, Integer.parseInt(turn));
-	}
-
-	@Test
-	public void durationOfAFightRunToTheTurnLimitIsTheLastTurnPlayed() throws Exception {
-		attachAI(leek1, "");
 		attachAI(leek2, "");
 		runFight();
 		Assert.assertEquals(Fight.MAX_TURNS, fight.getDuration());
 		Assert.assertEquals(Fight.MAX_TURNS, lastNewTurn());
+		// Le compteur, lui, dépasse la limite d'un cran : ce que voient les IA en afterFight, à garder
+		Assert.assertEquals(String.valueOf(Fight.MAX_TURNS + 1), leek1.getRegister("turn"));
 	}
 
 	@Test
