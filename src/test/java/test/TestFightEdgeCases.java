@@ -149,7 +149,7 @@ public class TestFightEdgeCases extends FightTestBase {
 	}
 
 	@Test
-	public void getTurnInAfterFightReturnsLastTurn() throws Exception {
+	public void getTurnInAfterFightIsOnePastTheLimit() throws Exception {
 		attachAI(leek1, "function afterFight() { setRegister('turn', '' + getTurn()); }");
 		attachAI(leek2, "");
 		runFight();
@@ -182,11 +182,8 @@ public class TestFightEdgeCases extends FightTestBase {
 
 	// Numéro du dernier tour annoncé dans le journal du combat (ActionNewTurn : [NEW_TURN, tour])
 	private int lastNewTurn() {
-		int last = 0;
-		for (var action : fight.getState().getActions().toJSON().get("actions")) {
-			if (action.get(0).asInt() == Action.NEW_TURN) last = action.get(1).asInt();
-		}
-		return last;
+		var turns = actionsOfType(Action.NEW_TURN);
+		return turns.isEmpty() ? 0 : turns.get(turns.size() - 1).get(1).asInt();
 	}
 
 	// ---------- say() in hooks ----------

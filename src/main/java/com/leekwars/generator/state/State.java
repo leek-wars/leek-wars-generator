@@ -145,7 +145,7 @@ public class State {
 	private final int fullType;
 	private int mStartFarmer = -1;
 	private int lastTurn = 0;
-	// Limite de tours du combat : MAX_TURNS, sauf scénario qui en fixe une autre (cf. Fight.setMaxTurns)
+	// Limite de tours du combat : MAX_TURNS, sauf scénario qui en fixe une autre (Fight.setMaxTurns)
 	private int maxTurns = MAX_TURNS;
 	private int colossusMultiplier = 0;
 	private Date date;
@@ -1810,7 +1810,7 @@ public class State {
 		// Progression basée sur les dégâts aux factions (équipes + coffres)
 		double f = getFactionProgress();
 		// Nombre de "tours d'entité", racine carrée
-		double t = Math.min(1, Math.pow((double) (this.getTurn() * entityCount + this.order.getPosition()) / (MAX_TURNS * entityCount), 0.5));
+		double t = Math.min(1, Math.pow((double) (this.getTurn() * entityCount + this.order.getPosition()) / (maxTurns * entityCount), 0.5));
 
 		return Math.max(t, f);
 	}
@@ -1833,6 +1833,10 @@ public class State {
 
 	public Date getDate() {
 		return date;
+	}
+
+	public int getMaxTurns() {
+		return maxTurns;
 	}
 
 	public void setMaxTurns(int maxTurns) {

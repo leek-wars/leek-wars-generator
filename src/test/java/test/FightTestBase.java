@@ -23,6 +23,8 @@ import com.leekwars.generator.util.Json;
 import com.leekwars.generator.weapons.Weapon;
 import com.leekwars.generator.weapons.Weapons;
 
+import tools.jackson.databind.JsonNode;
+
 import leekscript.compiler.AIFile;
 import leekscript.compiler.LeekScript;
 
@@ -192,13 +194,16 @@ public abstract class FightTestBase {
 
 	/** Nombre d'actions d'un type déjà écrites dans le rapport pour cette entité. */
 	protected int countActions(int type, Entity entity) {
-		int count = 0;
+		return (int) actionsOfType(type).stream().filter(action -> action.get(1).asInt() == entity.getFId()).count();
+	}
+
+	/** Les actions d'un type dans le journal du combat, au format [type, …]. */
+	protected List<JsonNode> actionsOfType(int type) {
+		var result = new ArrayList<JsonNode>();
 		for (var action : fight.getState().getActions().toJSON().get("actions")) {
-			if (action.get(0).asInt() == type && action.get(1).asInt() == entity.getFId()) {
-				count++;
-			}
+			if (action.get(0).asInt() == type) result.add(action);
 		}
-		return count;
+		return result;
 	}
 
 	/**

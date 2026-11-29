@@ -75,7 +75,6 @@ public class Fight {
 	private int mId;
 	private int mBoss;
 	private int mStartFarmer = -1;
-	private int max_turns = MAX_TURNS;
 	public long executionTime = 0;
 	FightListener listener;
 	private State state = new State();
@@ -234,7 +233,7 @@ public class Fight {
 		Log.i(TAG, "Turn 1");
 
 		// On lance les tours
-		while (state.getOrder().getTurn() <= max_turns && state.getState() == State.STATE_RUNNING) {
+		while (state.getOrder().getTurn() <= state.getMaxTurns() && state.getState() == State.STATE_RUNNING) {
 
 			startTurn();
 
@@ -244,7 +243,7 @@ public class Fight {
 			}
 		}
 		// Si match nul
-		if (state.getOrder().getTurn() == max_turns + 1) {
+		if (state.getOrder().getTurn() > state.getMaxTurns()) {
 			finishFight();
 		}
 
@@ -564,15 +563,14 @@ public class Fight {
 	}
 
 	public void setMaxTurns(int max_turns) {
-		this.max_turns = max_turns;
 		state.setMaxTurns(max_turns);
 	}
 
 	// Le dernier tour joué : un combat mené jusqu'à la limite laisse le compteur un cran au-delà
-	// (getTurn() vaut alors max_turns + 1 pour les IA en afterFight). Au moins 1, comme avant, pour
+	// (getTurn() vaut alors la limite + 1 pour les IA en afterFight). Au moins 1, comme avant, pour
 	// une limite nulle ou négative.
 	public int getDuration() {
-		return Math.max(1, Math.min(getTurn(), max_turns));
+		return Math.max(1, Math.min(getTurn(), state.getMaxTurns()));
 	}
 
 	public State getState() {
