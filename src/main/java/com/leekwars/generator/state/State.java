@@ -1836,10 +1836,6 @@ public class State {
 		this.statistics = statisticsManager;
 	}
 
-	public int getDuration() {
-		return order.getTurn();
-	}
-
 	public Entity getLastEntity() {
 		return mEntities.get(mNextEntityId - 1);
 	}

@@ -240,7 +240,7 @@ public class Generator {
 			outcome.fight = fight.getState().getActions();
 			outcome.fight.dead = fight.getState().getDeadReport();
 			outcome.winner = fight.getWinner();
-			outcome.duration = fight.getState().getDuration();
+			outcome.duration = fight.getDuration();
 			outcome.statistics = statisticsManager;
 			outcome.restatPotionsConsumed.putAll(fight.getState().getRestatPotionsConsumed());
 			outcome.notifications.addAll(fight.getNotifications());

@@ -567,8 +567,10 @@ public class Fight {
 		this.max_turns = max_turns;
 	}
 
+	// Le dernier tour joué : un combat mené jusqu'à la limite laisse le compteur un cran au-delà
+	// (getTurn() vaut alors max_turns + 1 pour les IA en afterFight)
 	public int getDuration() {
-		return state.getOrder().getTurn();
+		return Math.min(state.getOrder().getTurn(), max_turns);
 	}
 
 	public State getState() {

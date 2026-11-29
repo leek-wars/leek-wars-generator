@@ -5,6 +5,7 @@ import java.util.HashMap;
 import org.junit.Assert;
 import org.junit.Test;
 
+import com.leekwars.generator.fight.Fight;
 import com.leekwars.generator.leek.Leek;
 
 /**
@@ -156,6 +157,23 @@ public class TestFightEdgeCases extends FightTestBase {
 		// Fight ran 64 turns + extra increment — should be ≥64
 		int t = Integer.parseInt(turn);
 		Assert.assertTrue("Turn in afterFight should be high: " + t, t >= 64);
+	}
+
+	@Test
+	public void durationOfAFightRunToTheTurnLimitIsTheLastTurnPlayed() throws Exception {
+		attachAI(leek1, "");
+		attachAI(leek2, "");
+		runFight();
+		Assert.assertEquals(Fight.MAX_TURNS, fight.getDuration());
+	}
+
+	@Test
+	public void durationFollowsAShorterTurnLimit() throws Exception {
+		attachAI(leek1, "");
+		attachAI(leek2, "");
+		fight.setMaxTurns(3);
+		runFight();
+		Assert.assertEquals(3, fight.getDuration());
 	}
 
 	// ---------- say() in hooks ----------
