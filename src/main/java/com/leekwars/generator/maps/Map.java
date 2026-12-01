@@ -57,7 +57,9 @@ public class Map {
 	private int max_y = -1;
 	private ObjectNode custom_map;
 	private HashMap<Entity, Cell> cellByEntity = new HashMap<>();
-	private HashMap<Cell, Entity> entityByCell = new HashMap<>();
+	// Entité de chaque case, par id de case : lue à chaque case visitée par les chemins (A*, portée),
+	// une HashMap y coûtait plusieurs % d'un combat
+	private final Entity[] entityByCell;
 	private ArrayNode pattern;
 	private State state;
 	private int astarRun = 0;
@@ -314,6 +316,7 @@ public class Map {
 		this.id = id;
 
 		nb_cells = (width * 2 - 1) * height - (width - 1);
+		entityByCell = new Entity[nb_cells];
 
 		cells = new ArrayList<Cell>(nb_cells);
 		for (int i = 0; i < nb_cells; i++) {
@@ -349,8 +352,10 @@ public class Map {
 		this.max_x = map.max_x;
 		this.min_y = map.min_y;
 		this.max_y = map.max_y;
-		for (var entry : map.entityByCell.entrySet()) {
-			this.entityByCell.put(entry.getKey(), state.getEntity(entry.getValue().getFId()));
+		this.entityByCell = new Entity[nb_cells];
+		for (int i = 0; i < nb_cells; i++) {
+			var entity = map.entityByCell[i];
+			if (entity != null) this.entityByCell[i] = state.getEntity(entity.getFId());
 		}
 		for (var entry : map.cellByEntity.entrySet()) {
 			this.cellByEntity.put(state.getEntity(entry.getKey().getFId()), entry.getValue());
@@ -358,22 +363,22 @@ public class Map {
 	}
 
 	public void setEntity(Entity entity, Cell cell) {
-		this.entityByCell.put(cell, entity);
+		putEntity(cell, entity);
 		this.cellByEntity.put(entity, cell);
 		entity.setCell(cell);
 	}
 
 	public void moveEntity(Entity entity, Cell cell) {
 		var oldCell = this.cellByEntity.remove(entity);
-		this.entityByCell.remove(oldCell);
-		this.entityByCell.put(cell, entity);
+		putEntity(oldCell, null);
+		putEntity(cell, entity);
 		this.cellByEntity.put(entity, cell);
 		entity.setCell(cell);
 	}
 
 	public void removeEntity(Entity entity) {
 		var cell = this.cellByEntity.remove(entity);
-		this.entityByCell.remove(cell);
+		putEntity(cell, null);
 		entity.setCell(null);
 	}
 
@@ -382,8 +387,8 @@ public class Map {
 		var cell2 = this.cellByEntity.get(entity2);
 		this.cellByEntity.put(entity1, cell2);
 		this.cellByEntity.put(entity2, cell1);
-		this.entityByCell.put(cell1, entity2);
-		this.entityByCell.put(cell2, entity1);
+		putEntity(cell1, entity2);
+		putEntity(cell2, entity1);
 		entity1.setCell(cell2);
 		entity2.setCell(cell1);
 	}
@@ -824,7 +829,16 @@ public class Map {
 	}
 
 	public Entity getEntity(Cell cell) {
-		return this.entityByCell.get(cell);
+		return isOwnCell(cell) ? entityByCell[cell.getId()] : null;
+	}
+
+	private void putEntity(Cell cell, Entity entity) {
+		if (isOwnCell(cell)) entityByCell[cell.getId()] = entity;
+	}
+
+	/** Une case de cette carte (les copies d'une carte partagent ses cases). */
+	private boolean isOwnCell(Cell cell) {
+		return cell != null && cell.getId() >= 0 && cell.getId() < nb_cells && cells.get(cell.getId()) == cell;
 	}
 
 	public Cell getEntityCell(Entity entity) {

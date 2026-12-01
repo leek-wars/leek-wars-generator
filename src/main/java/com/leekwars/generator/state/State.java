@@ -139,6 +139,9 @@ public class State {
 	private final HashMap<Integer, Integer> startOrderFrequencies = new HashMap<>();
 	private int mNextEntityId = 0;
 	private final java.util.Map<Integer, Entity> mEntities;
+	// Les mêmes entités par fId (0, 1, 2… : getNextEntityId), pour getEntity, appelé à chaque
+	// fonction de l'API qui reçoit une entité ; mEntities reste la source de getEntities()
+	private Entity[] entitiesById = new Entity[16];
 	private int mId;
 	public int mState = STATE_INIT;
 	private Order order;
@@ -193,7 +196,7 @@ public class State {
 		for (var entity : state.mEntities.entrySet()) {
 			var newEntity = new Leek((Leek) entity.getValue());
 			newEntity.setState(this, entity.getValue().getFId());
-			mEntities.put(entity.getKey(), newEntity);
+			putEntity(entity.getKey(), newEntity);
 		}
 
 		// Effets
@@ -534,7 +537,7 @@ public class State {
 		teams.get(team).addEntity(entity);
 
 		entity.setState(this, getNextEntityId());
-		mEntities.put(entity.getFId(), entity);
+		putEntity(entity.getFId(), entity);
 	}
 
 	public List<Entity> getEnemiesEntities(int team) {
@@ -647,11 +650,19 @@ public class State {
 	}
 
 	public Entity getEntity(int id) {
-		return mEntities.get(id);
+		if (id < 0) return mEntities.get(id);
+		return id < entitiesById.length ? entitiesById[id] : null;
 	}
 
 	public Entity getEntity(long id) {
-		return mEntities.get((int) id);
+		return getEntity((int) id);
+	}
+
+	private void putEntity(int id, Entity entity) {
+		mEntities.put(id, entity);
+		if (id < 0) return;
+		if (id >= entitiesById.length) entitiesById = java.util.Arrays.copyOf(entitiesById, Math.max(id + 1, entitiesById.length * 2));
+		entitiesById[id] = entity;
 	}
 
 	public void init() {
@@ -1542,7 +1553,7 @@ public class State {
 		teams.get(team).addEntity(invoc);
 
 		// On ajoute dans les tableaux
-		mEntities.put(invoc.getFId(), invoc);
+		putEntity(invoc.getFId(), invoc);
 
 		// On ajoute dans l'ordre de jeu
 		order.addSummon(owner, invoc);
@@ -1597,6 +1608,7 @@ public class State {
 
 		if (force) {
 			mEntities.remove(invoc.getFId());
+			if (invoc.getFId() >= 0 && invoc.getFId() < entitiesById.length) entitiesById[invoc.getFId()] = null;
 		}
 	}
 
