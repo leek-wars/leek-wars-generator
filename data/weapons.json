@@ -1415,15 +1415,15 @@
 	"44": {
 		"id": 44,
 		"name": "firework_mortar",
-		"level": 100,
+		"level": 99,
 		"min_range": 6,
 		"max_range": 10,
 		"launch_type": 7,
 		"effects": [
 			{
 				"id": 1,
-				"value1": 35,
-				"value2": 10,
+				"value1": 150,
+				"value2": 25,
 				"turns": 0,
 				"targets": 31,
 				"modifiers": 0,
