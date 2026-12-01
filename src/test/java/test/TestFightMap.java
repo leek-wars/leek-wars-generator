@@ -59,6 +59,31 @@ public class TestFightMap {
 		}
 	}
 
+	/** L'entité d'une case : celle de cette carte (ou d'une copie, qui partage ses cases), jamais une autre. */
+	@Test
+	public void entityOnlyOnTheMapsOwnCells() throws Exception {
+		Map map = new Map(18, 18);
+		Map other = new Map(18, 18);
+		Leek leek = new Leek(1, "Bob");
+		Cell cell = map.getCell(5, 0);
+		map.setEntity(leek, cell);
+		Assert.assertSame(leek, map.getEntity(cell));
+		Assert.assertSame(leek, cell.getPlayer(map));
+		// La case de même id d'une autre carte, une copie de la case, une case créée à part : vides
+		Assert.assertNull(map.getEntity(other.getCell(cell.getId())));
+		Assert.assertNull(map.getEntity(new Cell(cell)));
+		Assert.assertNull(map.getEntity(new Cell(map, cell.getId())));
+		Assert.assertNull(map.getEntity(null));
+		// Écrire sur une case étrangère ne touche pas la vraie case
+		map.moveEntity(leek, other.getCell(cell.getId() + 1));
+		Assert.assertNull(map.getEntity(cell));
+		Assert.assertNull(map.getEntity(map.getCell(cell.getId() + 1)));
+		map.moveEntity(leek, map.getCell(cell.getId() + 1));
+		Assert.assertSame(leek, map.getEntity(map.getCell(cell.getId() + 1)));
+		map.removeEntity(leek);
+		Assert.assertNull(map.getEntity(map.getCell(cell.getId() + 1)));
+	}
+
 	@Test
 	public void getDistanceTest() throws Exception {
 		// On génère une map sans obstacles

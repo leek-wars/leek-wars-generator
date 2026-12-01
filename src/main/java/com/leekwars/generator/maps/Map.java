@@ -45,8 +45,6 @@ public class Map {
 
 	private final int id;
 	private final List<Cell> cells;
-	// La carte qui a créé ces cases : elle-même, ou celle dont on est la copie
-	private final Map cellsOrigin;
 	private final int height;
 	private final int width;
 	private final int nb_cells;
@@ -321,9 +319,9 @@ public class Map {
 		entityByCell = new Entity[nb_cells];
 
 		cells = new ArrayList<Cell>(nb_cells);
-		cellsOrigin = this;
 		for (int i = 0; i < nb_cells; i++) {
 			Cell c = new Cell(this, i);
+			c.owner = cells;
 			cells.add(c);
 			if (min_x == -1 || c.getX() < min_x)
 				min_x = c.getX();
@@ -350,7 +348,6 @@ public class Map {
 		this.height = map.height;
 		this.nb_cells = map.nb_cells;
 		this.cells = map.cells;
-		this.cellsOrigin = map.cellsOrigin;
 		this.coord = map.coord;
 		this.min_x = map.min_x;
 		this.max_x = map.max_x;
@@ -843,7 +840,7 @@ public class Map {
 	 * carte n'a pas d'entité ici, comme avec la HashMap par identité d'avant.
 	 */
 	private boolean isOwnCell(Cell cell) {
-		return cell != null && cell.origin == cellsOrigin;
+		return cell != null && cell.owner == cells;
 	}
 
 	public Cell getEntityCell(Entity entity) {
