@@ -552,7 +552,7 @@ public class TestFightEffects extends FightTestBase {
 		var map = state.getMap();
 		var caster = state.getOrder().current();
 		var target = caster == leek1 ? leek2 : leek1;
-		var mortar = Weapons.getWeapon("firework_mortar");
+		var mortar = Weapons.getWeapon("firework");
 		var grenade = Weapons.getWeapon("grenade_launcher");
 		Assert.assertFalse("Tir en cloche : pas de ligne de vue", mortar.getAttack().needLos());
 		caster.addWeapon(mortar);

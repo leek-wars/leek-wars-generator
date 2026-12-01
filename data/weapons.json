@@ -1414,7 +1414,7 @@
 	},
 	"44": {
 		"id": 44,
-		"name": "firework_mortar",
+		"name": "firework",
 		"level": 99,
 		"min_range": 6,
 		"max_range": 10,
@@ -1439,13 +1439,13 @@
 				"type": 7
 			}
 		],
-		"cost": 6,
+		"cost": 8,
 		"area": 5,
 		"los": false,
 		"template": 44,
 		"passive_effects": [],
 		"forgotten": false,
 		"item": 626,
-		"max_uses": 2
+		"max_uses": 3
 	}
 }
