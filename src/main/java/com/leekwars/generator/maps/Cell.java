@@ -5,6 +5,8 @@ import com.leekwars.generator.state.Entity;
 public class Cell {
 
 	private final int id;
+	// La carte qui a créé la case : ses copies partagent ses cases (cf Map.isOwnCell)
+	final Map origin;
 
 	private boolean walkable;
 	private int obstacle;
@@ -26,6 +28,7 @@ public class Cell {
 	public Cell(Map map, int id) {
 
 		this.id = id;
+		this.origin = map;
 		this.walkable = true;
 		this.obstacle = 0;
 		int x = id % (map.getWidth() * 2 - 1);
@@ -52,6 +55,7 @@ public class Cell {
 
 	public Cell(Cell cell) {
 		this.id = cell.id;
+		this.origin = null; // une copie n'est la case d'aucune carte
 		this.x = cell.x;
 		this.y = cell.y;
 		this.walkable = cell.walkable;
