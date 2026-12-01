@@ -7,7 +7,7 @@ public class Cell {
 	private final int id;
 	// Liste des cases de la carte qui a créé celle-ci, posée par Map seulement (cf Map.isOwnCell) :
 	// une case créée ailleurs, ou copiée, n'appartient à aucune carte
-	Object owner;
+	final Object owner;
 
 	private boolean walkable;
 	private int obstacle;
@@ -27,8 +27,13 @@ public class Cell {
 	Cell parent = null;
 
 	public Cell(Map map, int id) {
+		this(map, id, null);
+	}
+
+	Cell(Map map, int id, Object owner) {
 
 		this.id = id;
+		this.owner = owner;
 		this.walkable = true;
 		this.obstacle = 0;
 		int x = id % (map.getWidth() * 2 - 1);
@@ -55,6 +60,7 @@ public class Cell {
 
 	public Cell(Cell cell) {
 		this.id = cell.id;
+		this.owner = null;
 		this.x = cell.x;
 		this.y = cell.y;
 		this.walkable = cell.walkable;

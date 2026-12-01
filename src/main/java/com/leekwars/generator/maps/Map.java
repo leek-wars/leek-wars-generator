@@ -320,8 +320,7 @@ public class Map {
 
 		cells = new ArrayList<Cell>(nb_cells);
 		for (int i = 0; i < nb_cells; i++) {
-			Cell c = new Cell(this, i);
-			c.owner = cells;
+			Cell c = new Cell(this, i, cells);
 			cells.add(c);
 			if (min_x == -1 || c.getX() < min_x)
 				min_x = c.getX();

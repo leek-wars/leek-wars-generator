@@ -66,6 +66,7 @@ public class TestFightMap {
 		Map other = new Map(18, 18);
 		Leek leek = new Leek(1, "Bob");
 		Cell cell = map.getCell(5, 0);
+		Cell next = map.getCell(cell.getId() + 1);
 		map.setEntity(leek, cell);
 		Assert.assertSame(leek, map.getEntity(cell));
 		Assert.assertSame(leek, cell.getPlayer(map));
@@ -75,13 +76,13 @@ public class TestFightMap {
 		Assert.assertNull(map.getEntity(new Cell(map, cell.getId())));
 		Assert.assertNull(map.getEntity(null));
 		// Écrire sur une case étrangère ne touche pas la vraie case
-		map.moveEntity(leek, other.getCell(cell.getId() + 1));
+		map.moveEntity(leek, other.getCell(next.getId()));
 		Assert.assertNull(map.getEntity(cell));
-		Assert.assertNull(map.getEntity(map.getCell(cell.getId() + 1)));
-		map.moveEntity(leek, map.getCell(cell.getId() + 1));
-		Assert.assertSame(leek, map.getEntity(map.getCell(cell.getId() + 1)));
+		Assert.assertNull(map.getEntity(next));
+		map.moveEntity(leek, next);
+		Assert.assertSame(leek, map.getEntity(next));
 		map.removeEntity(leek);
-		Assert.assertNull(map.getEntity(map.getCell(cell.getId() + 1)));
+		Assert.assertNull(map.getEntity(next));
 	}
 
 	@Test
