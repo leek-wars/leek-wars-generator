@@ -140,7 +140,8 @@ public class State {
 	private int mNextEntityId = 0;
 	private final java.util.Map<Integer, Entity> mEntities;
 	// Les mêmes entités par fId (0, 1, 2… : getNextEntityId), pour getEntity, appelé à chaque
-	// fonction de l'API qui reçoit une entité ; mEntities reste la source de getEntities()
+	// fonction de l'API qui reçoit une entité ; mEntities garde l'ordre de getEntities(), en lecture
+	// seule. Toute écriture passe par putEntity / removeEntity, qui tiennent les deux à jour
 	private Entity[] entitiesById = new Entity[16];
 	private int mId;
 	public int mState = STATE_INIT;
@@ -201,9 +202,9 @@ public class State {
 
 		// Effets
 		for (var entity : mEntities.values()) {
-			for (var effet : state.mEntities.get(entity.getFId()).effects) {
+			for (var effet : state.getEntity(entity.getFId()).effects) {
 				var newEffect = (Effect) effet.clone();
-				var caster = mEntities.get(newEffect.getCaster().getFId());
+				var caster = getEntity(newEffect.getCaster().getFId());
 				newEffect.setTarget(entity);
 				newEffect.setCaster(caster);
 				entity.addEffect(newEffect);
@@ -213,7 +214,7 @@ public class State {
 
 		this.initialOrder = new ArrayList<Entity>();
 		for (var entity : state.initialOrder) {
-			this.initialOrder.add(mEntities.get(entity.getFId()));
+			this.initialOrder.add(getEntity(entity.getFId()));
 		}
 		this.order = new Order(state.order, this);
 		this.teams = new ArrayList<>();
@@ -465,7 +466,7 @@ public class State {
 	}
 
 	public java.util.Map<Integer, Entity> getEntities() {
-		return mEntities;
+		return java.util.Collections.unmodifiableMap(mEntities);
 	}
 
 	/**
@@ -650,8 +651,7 @@ public class State {
 	}
 
 	public Entity getEntity(int id) {
-		if (id < 0) return mEntities.get(id);
-		return id < entitiesById.length ? entitiesById[id] : null;
+		return id >= 0 && id < entitiesById.length ? entitiesById[id] : null;
 	}
 
 	public Entity getEntity(long id) {
@@ -660,9 +660,13 @@ public class State {
 
 	private void putEntity(int id, Entity entity) {
 		mEntities.put(id, entity);
-		if (id < 0) return;
 		if (id >= entitiesById.length) entitiesById = java.util.Arrays.copyOf(entitiesById, Math.max(id + 1, entitiesById.length * 2));
 		entitiesById[id] = entity;
+	}
+
+	private void removeEntity(int id) {
+		mEntities.remove(id);
+		entitiesById[id] = null;
 	}
 
 	public void init() {
@@ -1607,8 +1611,7 @@ public class State {
 		teams.get(invoc.getTeam()).removeEntity(invoc);
 
 		if (force) {
-			mEntities.remove(invoc.getFId());
-			if (invoc.getFId() >= 0 && invoc.getFId() < entitiesById.length) entitiesById[invoc.getFId()] = null;
+			removeEntity(invoc.getFId());
 		}
 	}
 
@@ -1865,7 +1868,7 @@ public class State {
 	}
 
 	public Entity getLastEntity() {
-		return mEntities.get(mNextEntityId - 1);
+		return getEntity(mNextEntityId - 1);
 	}
 
 	public int getState() {

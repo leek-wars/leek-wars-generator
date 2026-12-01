@@ -353,12 +353,10 @@ public class Map {
 		this.min_y = map.min_y;
 		this.max_y = map.max_y;
 		this.entityByCell = new Entity[nb_cells];
-		for (int i = 0; i < nb_cells; i++) {
-			var entity = map.entityByCell[i];
-			if (entity != null) this.entityByCell[i] = state.getEntity(entity.getFId());
-		}
 		for (var entry : map.cellByEntity.entrySet()) {
-			this.cellByEntity.put(state.getEntity(entry.getKey().getFId()), entry.getValue());
+			var entity = state.getEntity(entry.getKey().getFId());
+			this.cellByEntity.put(entity, entry.getValue());
+			putEntity(entry.getValue(), entity);
 		}
 	}
 
@@ -836,9 +834,12 @@ public class Map {
 		if (isOwnCell(cell)) entityByCell[cell.getId()] = entity;
 	}
 
-	/** Une case de cette carte (les copies d'une carte partagent ses cases). */
+	/**
+	 * Une case de cette carte (ou d'une de ses copies, qui partagent ses cases) : une case d'une autre
+	 * carte n'a pas d'entité ici, comme avec la HashMap par identité d'avant.
+	 */
 	private boolean isOwnCell(Cell cell) {
-		return cell != null && cell.getId() >= 0 && cell.getId() < nb_cells && cells.get(cell.getId()) == cell;
+		return cell != null && getCell(cell.getId()) == cell;
 	}
 
 	public Cell getEntityCell(Entity entity) {
