@@ -28,6 +28,11 @@ public class Pathfinding {
 	}
 
 	public static int getCaseDistance(Cell c1, List<Cell> cells) {
+		return getCaseDistance(c1, cells.toArray(new Cell[0]));
+	}
+
+	/** La distance à la plus proche des cases (l'heuristique de l'A*). */
+	public static int getCaseDistance(Cell c1, Cell[] cells) {
 		int dist = -1;
 		for (Cell c2 : cells) {
 			int d = Math.abs(c1.getX() - c2.getX()) + Math.abs(c1.getY() - c2.getY());

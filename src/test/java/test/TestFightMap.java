@@ -4,6 +4,7 @@ import static org.junit.Assert.fail;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.junit.Assert;
@@ -83,6 +84,29 @@ public class TestFightMap {
 		Assert.assertSame(leek, map.getEntity(next));
 		map.removeEntity(leek);
 		Assert.assertNull(map.getEntity(next));
+	}
+
+	/**
+	 * Chemins de l'A* figés : à coût égal, le chemin dépend de l'ordre du tas (celui de
+	 * java.util.PriorityQueue). En changer modifierait les déplacements et la relecture des combats.
+	 */
+	@Test
+	public void aStarTieBreakingIsFrozen() throws Exception {
+		Map map = new Map(18, 18);
+		for (Cell c : map.getCells()) if (c.getId() % 11 == 5) c.setWalkable(false);
+		int[][] expected = {
+			{ 20, 600, 37, 54, 72, 89, 106, 123, 140, 158, 176, 194, 212, 230, 248, 265, 282, 300, 318, 336, 353, 371, 389, 407, 424, 441, 459, 477, 495, 512, 529, 546, 564, 582, 600 },
+			{ 300, 312, 283, 266, 284, 267, 250, 268, 286, 304, 322, 340, 323, 306, 289, 272, 255, 273, 256, 274, 292, 310, 328, 311, 294, 312 },
+			{ 35, 520, 53, 70, 88, 106, 124, 142, 160, 178, 196, 213, 231, 249, 267, 285, 303, 321, 339, 356, 374, 392, 410, 428, 446, 464, 482, 465, 483, 501, 519, 537, 520 },
+			{ 600, 18, 582, 565, 548, 530, 512, 494, 476, 458, 441, 424, 406, 388, 371, 354, 337, 319, 301, 283, 265, 248, 230, 212, 194, 176, 158, 141, 124, 106, 88, 70, 53, 35, 18 },
+			{ 150, 470, 168, 186, 204, 221, 239, 257, 275, 293, 311, 329, 347, 365, 382, 400, 417, 435, 452, 470 },
+			{ 404, 40, 386, 369, 352, 334, 317, 300, 283, 265, 248, 230, 212, 194, 177, 160, 143, 125, 108, 91, 74, 57, 40 },
+		};
+		for (int[] e : expected) {
+			List<Cell> path = map.getAStarPath(map.getCell(e[0]), List.of(map.getCell(e[1])), null);
+			int[] ids = path.stream().mapToInt(Cell::getId).toArray();
+			Assert.assertArrayEquals(e[0] + " -> " + e[1], Arrays.copyOfRange(e, 2, e.length), ids);
+		}
 	}
 
 	@Test
