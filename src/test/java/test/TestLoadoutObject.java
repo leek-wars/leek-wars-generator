@@ -58,6 +58,7 @@ public class TestLoadoutObject extends FightTestBase {
 					ids(loadout.get("chips")), stats, stats, false, components);
 			}
 			@Override public int totalCapital(int level) { return level * 5; }
+			@Override public int capitalFor(String stat, int bonus) { return bonus; }
 			@Override public Map<Integer, Map<Integer, Integer>> farmerItems(java.util.Set<Integer> farmers) {
 				itemRequests++;
 				var items = new HashMap<Integer, Map<Integer, Integer>>();
@@ -128,7 +129,7 @@ public class TestLoadoutObject extends FightTestBase {
 		run("function beforeFight() { setLoadout({weapons: ['pistol'], chips: [CHIP_FLASH], stats: {strength: 1}}) }", "function beforeFight() { var inv = getInventory()\n"
 			+ "setRegister('inv', jsonEncode([inv.weapons, inv.chips, inv.components, inv.capital])) }");
 		// a1 porte un pistolet et le flash : il reste au second un laser, un pistolet, le core3, pas de flash.
-		Assert.assertEquals("[[{\"item\":37,\"quantity\":1},{\"item\":47,\"quantity\":1}],[],[{\"alterations\":[],\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"item\":292,\"quantity\":1}],50]", a2.getRegister("inv"));
+		Assert.assertEquals("[[{\"item\":37,\"quantity\":1},{\"item\":47,\"quantity\":1}],[],[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{},\"item\":292,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"tp\":1}}],50]", a2.getRegister("inv"));
 	}
 
 	@Test
@@ -283,11 +284,12 @@ public class TestLoadoutObject extends FightTestBase {
 		String take = "setLoadout({components: [{item: 292, stats: {strength: 7}}], stats: {strength: 10}})";
 		run("function beforeFight() { setRegister('inv', jsonEncode(getInventory().components))\n" + take + " }",
 			"function beforeFight() { " + take + "\nsetRegister('inv', jsonEncode(getInventory().components)) }");
-		Assert.assertEquals("[{\"alterations\":[{\"strength\":7}],\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"item\":292,\"quantity\":2}]", a1.getRegister("inv"));
+		Assert.assertEquals("[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"leek\":null,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}},"
+			+ "{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{},\"item\":292,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"tp\":1}}]", a1.getRegister("inv"));
 		Assert.assertEquals(17, a1.getStrength());
 		Assert.assertEquals(10, a2.getStrength());
 		// Le second a pris la pièce de base : son inventaire ne compte que la sienne, sans amélioration.
-		Assert.assertEquals("[{\"alterations\":[],\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"item\":292,\"quantity\":1}]", a2.getRegister("inv"));
+		Assert.assertEquals("[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{},\"item\":292,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"tp\":1}}]", a2.getRegister("inv"));
 	}
 
 	@Test
@@ -314,5 +316,81 @@ public class TestLoadoutObject extends FightTestBase {
 		var enemy = snapshot(b1).get("equipment");
 		Assert.assertFalse(enemy.has("loadout"));
 		Assert.assertEquals("[]", enemy.get("weapons").toString());
+	}
+
+	@Test
+	public void currentLoadoutShowsTheWornPiecesAndTheCapital() throws Exception {
+		// Avant tout setLoadout : l'équipement d'avant combat, la pièce améliorée tenue avec son
+		// altération, le capital investi du poireau. Rendu à setLoadout, il ne change rien.
+		own(Map.of(292, 1, 47, 1));
+		a1.setComponentTemplates(List.of(292));
+		a1.setHeldComponents(List.of(new ComponentInstance(900, 292, Map.of(Entity.STAT_STRENGTH, 7))));
+		a1.setCapitalStats(Map.of(Entity.STAT_STRENGTH, 40));
+		a1.addWeapon(com.leekwars.generator.weapons.Weapons.getWeapon(47));
+		int strength = a1.getStrength();
+		run("function beforeFight() { var l = getCurrentLoadout()\n"
+			+ "setRegister('before', jsonEncode([l.name, l.weapons, l.chips, l.components, l.stats.strength, l.stats.life]))\n"
+			+ "setRegister('ok', '' + setLoadout(l))\n"
+			+ "setRegister('after', jsonEncode(getCurrentLoadout().components)) }", "");
+		Assert.assertEquals("[\"\",[47],[],[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}}],40,0]", a1.getRegister("before"));
+		Assert.assertEquals("true", a1.getRegister("ok"));
+		Assert.assertEquals("[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}}]", a1.getRegister("after"));
+		Assert.assertEquals(List.of(47), weapons(a1));
+	}
+
+	@Test
+	public void currentLoadoutFollowsSetLoadout() throws Exception {
+		// Après setLoadout : son nom, ses objets, la pièce prise dans le pot, sa répartition.
+		lazyItems = Map.of(292, 1, 6, 1);
+		lazyPieces = List.of(new ComponentInstance(900, 292, Map.of(Entity.STAT_STRENGTH, 7)));
+		fight.getState().setRestatPotionsAvailable(FARMER, 10);
+		run("function beforeFight() { setLoadout({name: 'Tank', chips: [CHIP_FLASH], components: [{item: 292, stats: {strength: 7}}], stats: {strength: 10}})\n"
+			+ "var l = getCurrentLoadout()\n"
+			+ "setRegister('l', jsonEncode([l.name, l.chips, l.components, l.stats.strength])) }", "");
+		Assert.assertEquals("[\"Tank\",[6],[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}}],10]", a1.getRegister("l"));
+	}
+
+	@Test
+	public void jsAndPythonCurrentLoadout() throws Exception {
+		own(Map.of(47, 1));
+		a1.addWeapon(com.leekwars.generator.weapons.Weapons.getWeapon(47));
+		a2.addWeapon(com.leekwars.generator.weapons.Weapons.getWeapon(47));
+		attachJsAI(a1, "function beforeFight() { var l = Fight.me.getCurrentLoadout(); Registers.set('w', JSON.stringify(l.weapons) + ' ' + typeof l.stats.strength); }\nfunction turn() {}");
+		attachAI(a2, new leekscript.compiler.AIFile("loadout_current_" + System.nanoTime() + ".py",
+			"def beforeFight():\n    l = Fight.me.getCurrentLoadout()\n    Registers.set('w', str(l['weapons']) + ' ' + str(len(l['components'])))\n\ndef turn():\n    pass\n",
+			System.currentTimeMillis(), leekscript.compiler.LeekScript.LATEST_VERSION, a2.getId(), false));
+		attachAI(b1, "");
+		runFight();
+		Assert.assertEquals("[47] number", a1.getRegister("w"));
+		Assert.assertEquals("[47] 0", a2.getRegister("w"));
+	}
+
+	@Test
+	public void piecesWornByAbsentLeeksCanBeTaken() throws Exception {
+		// Pièces améliorées portées hors combat : celle d'un poireau absent (1549) est listée avec
+		// son porteur et se prend en passant l'entrée telle quelle ; celle de a2, présent, non.
+		lazyItems = Map.of(292, 2);
+		lazyPieces = List.of(new ComponentInstance(901, 292, Map.of(Entity.STAT_STRENGTH, 5), 1549),
+			new ComponentInstance(902, 292, Map.of(Entity.STAT_STRENGTH, 9), 2));
+		fight.getState().setRestatPotionsAvailable(FARMER, 10);
+		run("function beforeFight() { var c = getInventory().components\n"
+			+ "setRegister('inv', jsonEncode([count(c), c[0].leek, c[0].bonuses, c[0].quantity, c[1].bonuses, c[1].quantity]))\n"
+			+ "setLoadout({components: [c[0]], stats: {strength: 10}}) }", "");
+		Assert.assertEquals("[2,1549,{\"strength\":5},1,{},1]", a1.getRegister("inv"));
+		Assert.assertEquals(15, a1.getStrength());
+	}
+
+	@Test
+	public void currentLoadoutKeepsTheOwnCapitalAfterSetLoadoutWithoutStats() throws Exception {
+		// Un setLoadout(…, false) après un restat : le poireau rejoue son capital à lui.
+		own(Map.of(47, 1));
+		a1.setCapitalStats(Map.of(Entity.STAT_STRENGTH, 40));
+		run("function beforeFight() { setLoadout({stats: {strength: 10}})\n"
+			+ "setRegister('a', '' + getCurrentLoadout().stats.strength)\n"
+			+ "setLoadout({weapons: [WEAPON_M_LASER], stats: {strength: 10}}, false)\n"
+			+ "setRegister('b', '' + getCurrentLoadout().stats.strength) }", "");
+		Assert.assertEquals("10", a1.getRegister("a"));
+		Assert.assertEquals("40", a1.getRegister("b"));
+		Assert.assertEquals(40, a1.getStrength());
 	}
 }

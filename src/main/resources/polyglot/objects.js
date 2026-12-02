@@ -435,6 +435,8 @@
 		setLoadout(name, changeStats) { return (changeStats === undefined) ? F.setLoadout(name) : F.setLoadout(name, changeStats); }
 		// Objets dont l'entité dispose pour un équipement construit en code (setLoadout(objet)) ; null si inconnu.
 		getInventory() { var json = F.__getInventory(); return json == null ? null : JSON.parse(json); }
+		// Équipement porté en ce moment, au format de setLoadout(objet) : altérations des composants et capital investi.
+		getCurrentLoadout() { return JSON.parse(F.__getCurrentLoadout()); }
 		// Invoque un bulbe : callback = fonction guest rejouee a chaque tour du bulbe (pendant laquelle
 		// me/getEntity() designent le bulbe). cf TypeMarshaller.wrapGuestFunction + BulbAI.
 		summon(chip, cell, callback, name) {

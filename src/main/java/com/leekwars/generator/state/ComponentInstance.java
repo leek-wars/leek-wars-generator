@@ -34,11 +34,22 @@ public class ComponentInstance {
 	private final int id;
 	private final int template;
 	private final Map<Integer, Integer> stats;
+	/** Poireau qui porte la pièce hors combat (son équipement enregistré), -1 si elle est libre. */
+	private final int leek;
 
 	public ComponentInstance(int id, int template, Map<Integer, Integer> stats) {
+		this(id, template, stats, -1);
+	}
+
+	public ComponentInstance(int id, int template, Map<Integer, Integer> stats, int leek) {
 		this.id = id;
 		this.template = template;
 		this.stats = stats == null ? Map.of() : stats;
+		this.leek = leek;
+	}
+
+	public int getLeek() {
+		return leek;
 	}
 
 	public int getId() {

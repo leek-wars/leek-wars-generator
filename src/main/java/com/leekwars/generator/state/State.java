@@ -378,14 +378,19 @@ public class State {
 		for (var pool : mFreeComponents.values()) {
 			for (var piece : pool) knownPieces.add(piece.getId());
 		}
+		// Poireaux du combat : ce qu'ils portent, ils le tiennent (même ceux dont les pièces tenues
+		// ne sont pas connues) ; le pot ne reçoit que ce que portent les poireaux absents.
+		var present = new HashSet<Integer>();
 		for (var e : getAllEntities(true)) {
 			for (var piece : e.getHeldComponents()) knownPieces.add(piece.getId());
+			if (e instanceof Leek) present.add(e.getId());
 		}
 		// Le pot du début de combat ne couvre que les modèles des ensembles enregistrés : on le
 		// complète, sans y mettre deux fois une pièce.
 		free.forEach((f, pieces) -> {
 			var pool = mFreeComponents.computeIfAbsent(f, k -> new ArrayList<>());
 			for (var piece : pieces) {
+				if (piece.getLeek() > 0 && present.contains(piece.getLeek())) continue;
 				if (knownPieces.add(piece.getId())) pool.add(piece);
 			}
 		});

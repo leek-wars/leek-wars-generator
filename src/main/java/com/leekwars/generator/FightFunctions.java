@@ -654,6 +654,7 @@ public class FightFunctions {
 		// Loadout : le chemin, littéral, est remplacé à la compilation par le contenu du fichier.
 		method("getLoadout", "Loadout", 0, true, Type.ANY, new Type[] { Type.STRING }).setFileArgument();
 		method("getInventory", "Loadout", 0, true, Type.ANY, new Type[0]);
+		method("getCurrentLoadout", "Loadout", 0, true, Type.ANY, new Type[0]);
 	}
 
 	private static LeekFunctions method(String name, String clazz, int operations, boolean isStatic, Type return_type, Type[] arguments) {

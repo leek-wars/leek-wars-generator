@@ -543,6 +543,10 @@ def _lw_build(G, NAMES):
             if data is None: return None
             import json as _json
             return _json.loads(data)
+        # Equipement porte en ce moment, au format de setLoadout(objet) : alterations des composants et capital investi.
+        def getCurrentLoadout(self):
+            import json as _json
+            return _json.loads(getattr(F, '__getCurrentLoadout')())
         # Invoque un bulbe : callback = fonction guest rejouee a chaque tour du bulbe (me/getEntity() = bulbe).
         def summon(self, chip, cell, callback, name=None):
             return F.summon(_cpid(chip), _cid(cell), callback) if name is None else F.summon(_cpid(chip), _cid(cell), callback, name)

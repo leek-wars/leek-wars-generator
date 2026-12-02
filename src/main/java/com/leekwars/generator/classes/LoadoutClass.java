@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 
 import com.leekwars.generator.Generator;
 import com.leekwars.generator.chips.Chips;
+import com.leekwars.generator.component.Component;
 import com.leekwars.generator.component.Components;
 import com.leekwars.generator.fight.entity.EntityAI;
 import com.leekwars.generator.items.Items;
@@ -344,24 +345,27 @@ public class LoadoutClass {
 				default -> null;
 			};
 			if (list == null || entry.getValue() <= 0) continue;
+			if (list == components) {
+				// Comme la page inventaire : une entrée par pièce améliorée (avec son porteur, null si
+				// libre), puis les exemplaires de base ensemble. Chacune se passe telle quelle à setLoadout.
+				var component = Components.getComponent(template);
+				if (component == null) continue;
+				var improved = pieces.getOrDefault(template, List.of());
+				for (var piece : improved) {
+					var json = componentJSON(component, piece);
+					json.put("quantity", 1);
+					if (piece.getLeek() > 0) json.put("leek", piece.getLeek());
+					else json.putNull("leek");
+					list.add(json);
+				}
+				int baseCopies = entry.getValue() - improved.size();
+				if (baseCopies > 0) list.add(componentJSON(component, null).put("quantity", baseCopies));
+				continue;
+			}
 			var item = Json.createObject();
 			item.put("item", template);
 			item.put("quantity", entry.getValue());
 			if (list == weapons && Weapons.getWeapon(template).isForgotten()) item.put("forgotten", true);
-			if (list == components) {
-				var component = Components.getComponent(template);
-				if (component == null) continue;
-				// Stats du modèle (base), puis ce qu'ajoute l'altération de chaque pièce améliorée
-				// (alterations) : ces dernières, dans les stats d'un composant de setLoadout, y
-				// désignent la pièce. Pas « stats » pour la base : renvoyé tel quel à setLoadout, un
-				// composant de l'inventaire demanderait sinon une pièce améliorée.
-				item.set("base", Entity.statsJSON(stat -> component.getStats().get(stat)));
-				var alterations = Json.createArray();
-				for (var piece : pieces.getOrDefault(template, List.of())) {
-					alterations.add(piece.statsJSON());
-				}
-				item.set("alterations", alterations);
-			}
 			list.add(item);
 		}
 		var out = Json.createObject();
@@ -370,6 +374,66 @@ public class LoadoutClass {
 		out.set("components", components);
 		var rules = Generator.getLoadoutRules();
 		out.put("capital", rules == null ? 0 : rules.totalCapital(entity.getLevel()));
+		return out;
+	}
+
+	/**
+	 * Un exemplaire de composant, au format d'un composant de setLoadout : stats du modèle (base),
+	 * stats totales (stats) et ce que l'altération y change (bonuses, vide pour une pièce de base).
+	 */
+	private static ObjectNode componentJSON(Component component, ComponentInstance piece) {
+		var base = component.getStats();
+		var delta = piece == null ? Map.<Integer, Integer>of() : piece.getStats();
+		var item = Json.createObject();
+		item.put("item", component.getTemplate());
+		item.set("base", Entity.statsJSON(stat -> base.get(stat)));
+		item.set("stats", Entity.statsJSON(stat -> base.getOrDefault(stat, 0) + delta.getOrDefault(Entity.STAT_NAMES.get(stat), 0)));
+		item.set("bonuses", piece == null ? Json.createObject() : piece.statsJSON());
+		return item;
+	}
+
+	/**
+	 * Équipement que ce poireau porte en ce moment, au format de getLoadout : setLoadout le
+	 * reprend tel quel. Chaque composant est décrit comme une pièce de getInventory (base, stats
+	 * totales, bonuses de la pièce qu'il tient), et stats est le capital investi par caractéristique.
+	 */
+	public static Object getCurrentLoadout(EntityAI ai) throws LeekRunException {
+		return LeekValueManager.parseJSON(readCurrentLoadout(ai), ai);
+	}
+
+	/** getCurrentLoadout en JSON (rendu tel quel aux IA JS / Python). */
+	public static JsonNode readCurrentLoadout(EntityAI ai) throws LeekRunException {
+		var entity = ai.getEntity();
+		var templates = entity.getComponentTemplates();
+		var entityChips = entity.getChips();
+		ai.ops(10 + entity.getWeapons().size() + entityChips.size() + templates.size());
+		var out = Json.createObject();
+		out.put("name", entity.getLoadoutName() == null ? "" : entity.getLoadoutName());
+		var weapons = Json.createArray();
+		var forgotten = Json.createArray();
+		for (var weapon : entity.getWeapons()) {
+			(weapon.isForgotten() ? forgotten : weapons).add(weapon.getId());
+		}
+		out.set("weapons", weapons);
+		out.set("forgotten_weapons", forgotten);
+		var chips = Json.createArray();
+		for (var chip : entityChips) chips.add(chip.getId());
+		out.set("chips", chips);
+		var components = Json.createArray();
+		for (int template : templates) {
+			var component = Components.getComponent(template);
+			if (component != null) components.add(componentJSON(component, entity.getHeldComponent(template)));
+		}
+		out.set("components", components);
+		var capital = entity.getCurrentCapitalStats();
+		var rules = Generator.getLoadoutRules();
+		var stats = Json.createObject();
+		for (var stat : Entity.STAT_NAMES.entrySet()) {
+			int bonus = capital == null ? 0 : capital.getOrDefault(stat.getValue(), 0);
+			// -1 (barème inconnu) compte pour 0 : sans capital investi, setLoadout garde celui du poireau.
+			stats.put(stat.getKey(), rules == null ? 0 : Math.max(0, rules.capitalFor(stat.getKey(), bonus)));
+		}
+		out.set("stats", stats);
 		return out;
 	}
 
@@ -405,9 +469,12 @@ public class LoadoutClass {
 				usedSlots.add(s);
 				entry.put("slot", s);
 				entry.put("item", template);
+				// Altération voulue : bonuses dès qu'il est là (pièce de getInventory, dont stats est le
+				// total ; vide, il peut revenir en liste d'une IA), sinon stats (format d'export).
+				var wanted = c.has("bonuses") ? c.get("bonuses") : c.path("stats");
 				var stats = Json.createObject();
-				if (c.path("stats").isObject()) {
-					for (var stat : c.get("stats").properties()) {
+				if (wanted.isObject()) {
+					for (var stat : wanted.properties()) {
 						var v = stat.getValue();
 						double value = toDouble(v);
 						if (Double.isFinite(value) && Math.abs(value) < 1e9 && Math.round(value) != 0) stats.put(stat.getKey(), (int) Math.round(value));

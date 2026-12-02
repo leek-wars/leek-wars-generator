@@ -183,6 +183,9 @@ public abstract class Entity {
 	/** Répartition de capital posée par setLoadout() dans CE combat, à mémoriser après lui.
 	 * null = aucune, le poireau a joué avec ses caractéristiques persistantes. */
 	private Map<Integer, Integer> mAppliedLoadoutCapital = null;
+	/** Répartition avec laquelle le poireau joue en ce moment : celle du dernier setLoadout() qui
+	 * l'a changée, null pour la sienne (mCapitalStats). */
+	private Map<Integer, Integer> mCurrentCapital = null;
 	/** Vrai si ce combat a bien consommé une potion pour poser l'ensemble. */
 	private boolean mRestatCharged = false;
 	/** Nom de l'ensemble posé par le dernier setLoadout() (vide pour un équipement construit
@@ -456,6 +459,11 @@ public abstract class Entity {
 		mLastFightCapital = capital;
 	}
 
+	/** Bonus de stats tirés du capital investi, en ce moment. null si l'information manque. */
+	public Map<Integer, Integer> getCurrentCapitalStats() {
+		return mCurrentCapital != null ? mCurrentCapital : mCapitalStats;
+	}
+
 	/** Répartition posée par setLoadout() dans ce combat, null si le poireau a gardé la sienne. */
 	public Map<Integer, Integer> getAppliedLoadoutCapital() {
 		return mAppliedLoadoutCapital;
@@ -571,6 +579,7 @@ public abstract class Entity {
 			// comparera pour savoir s'il doit une potion. Sans information de capital
 			// (scénarios de test), rien à mémoriser.
 			mAppliedLoadoutCapital = loadout.getCapitalStats();
+			mCurrentCapital = loadout.getCapitalStats();
 			statsRecomputed = true;
 		} else if (mCapitalStats != null && loadout.getCapitalStats() != null) {
 			// Capital inchangé (pas de restat), mais les composants du loadout s'équipent
@@ -579,6 +588,7 @@ public abstract class Entity {
 				int withoutCapital = e.getValue() - loadout.getCapitalStats().getOrDefault(e.getKey(), 0);
 				mBaseStats.setStat(e.getKey(), withoutCapital + mCapitalStats.getOrDefault(e.getKey(), 0));
 			}
+			mCurrentCapital = null;
 			statsRecomputed = true;
 		}
 

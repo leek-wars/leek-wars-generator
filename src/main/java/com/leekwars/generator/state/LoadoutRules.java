@@ -33,10 +33,20 @@ public interface LoadoutRules {
 	}
 
 	/**
-	 * Pièces AMÉLIORÉES libres (non portées) de ces éleveurs, toutes : demandées avec farmerItems,
-	 * elles complètent le pot de setLoadout et nourrissent les altérations de getInventory.
+	 * Pièces AMÉLIORÉES de ces éleveurs, toutes : libres, ou portées par un de leurs poireaux
+	 * (ComponentInstance#getLeek). Demandées avec farmerItems, celles des poireaux absents du
+	 * combat complètent le pot de setLoadout et nourrissent les altérations de getInventory.
 	 */
 	default Map<Integer, List<ComponentInstance>> freeComponents(Set<Integer> farmers) {
 		return Map.of();
+	}
+
+	/**
+	 * Capital à investir dans cette caractéristique (nom de setLoadout : "strength"…) pour en
+	 * tirer ce bonus, l'inverse de la résolution d'un ensemble ; -1 si le barème est inconnu.
+	 * Sert à getCurrentLoadout, dont les stats sont du capital comme celles de setLoadout.
+	 */
+	default int capitalFor(String stat, int bonus) {
+		return -1;
 	}
 }
