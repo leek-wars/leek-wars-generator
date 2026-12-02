@@ -352,14 +352,13 @@ public class LoadoutClass {
 				if (component == null) continue;
 				var improved = pieces.getOrDefault(template, List.of());
 				for (var piece : improved) {
-					var json = componentJSON(component, piece);
-					json.put("quantity", 1);
+					var json = inventoryComponent(component, piece, 1);
 					if (piece.getLeek() > 0) json.put("leek", piece.getLeek());
 					else json.putNull("leek");
 					list.add(json);
 				}
 				int baseCopies = entry.getValue() - improved.size();
-				if (baseCopies > 0) list.add(componentJSON(component, null).put("quantity", baseCopies));
+				if (baseCopies > 0) list.add(inventoryComponent(component, null, baseCopies));
 				continue;
 			}
 			var item = Json.createObject();
@@ -375,6 +374,17 @@ public class LoadoutClass {
 		var rules = Generator.getLoadoutRules();
 		out.put("capital", rules == null ? 0 : rules.totalCapital(entity.getLevel()));
 		return out;
+	}
+
+	/**
+	 * Entrée de getInventory : alterations, la liste de l'ancien format (une entrée par modèle), reste
+	 * là, vide, pour qu'une IA qui la parcourt ne plante pas.
+	 */
+	private static ObjectNode inventoryComponent(Component component, ComponentInstance piece, int quantity) {
+		var json = componentJSON(component, piece);
+		json.put("quantity", quantity);
+		json.set("alterations", Json.createArray());
+		return json;
 	}
 
 	/**

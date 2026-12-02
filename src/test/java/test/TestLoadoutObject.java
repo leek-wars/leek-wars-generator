@@ -129,7 +129,7 @@ public class TestLoadoutObject extends FightTestBase {
 		run("function beforeFight() { setLoadout({weapons: ['pistol'], chips: [CHIP_FLASH], stats: {strength: 1}}) }", "function beforeFight() { var inv = getInventory()\n"
 			+ "setRegister('inv', jsonEncode([inv.weapons, inv.chips, inv.components, inv.capital])) }");
 		// a1 porte un pistolet et le flash : il reste au second un laser, un pistolet, le core3, pas de flash.
-		Assert.assertEquals("[[{\"item\":37,\"quantity\":1},{\"item\":47,\"quantity\":1}],[],[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{},\"item\":292,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"tp\":1}}],50]", a2.getRegister("inv"));
+		Assert.assertEquals("[[{\"item\":37,\"quantity\":1},{\"item\":47,\"quantity\":1}],[],[{\"alterations\":[],\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{},\"item\":292,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"tp\":1}}],50]", a2.getRegister("inv"));
 	}
 
 	@Test
@@ -284,12 +284,12 @@ public class TestLoadoutObject extends FightTestBase {
 		String take = "setLoadout({components: [{item: 292, stats: {strength: 7}}], stats: {strength: 10}})";
 		run("function beforeFight() { setRegister('inv', jsonEncode(getInventory().components))\n" + take + " }",
 			"function beforeFight() { " + take + "\nsetRegister('inv', jsonEncode(getInventory().components)) }");
-		Assert.assertEquals("[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"leek\":null,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}},"
-			+ "{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{},\"item\":292,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"tp\":1}}]", a1.getRegister("inv"));
+		Assert.assertEquals("[{\"alterations\":[],\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"leek\":null,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}},"
+			+ "{\"alterations\":[],\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{},\"item\":292,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"tp\":1}}]", a1.getRegister("inv"));
 		Assert.assertEquals(17, a1.getStrength());
 		Assert.assertEquals(10, a2.getStrength());
 		// Le second a pris la pièce de base : son inventaire ne compte que la sienne, sans amélioration.
-		Assert.assertEquals("[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{},\"item\":292,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"tp\":1}}]", a2.getRegister("inv"));
+		Assert.assertEquals("[{\"alterations\":[],\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{},\"item\":292,\"quantity\":1,\"stats\":{\"cores\":10,\"frequency\":30,\"tp\":1}}]", a2.getRegister("inv"));
 	}
 
 	@Test
@@ -392,5 +392,21 @@ public class TestLoadoutObject extends FightTestBase {
 		Assert.assertEquals("10", a1.getRegister("a"));
 		Assert.assertEquals("40", a1.getRegister("b"));
 		Assert.assertEquals(40, a1.getStrength());
+	}
+
+	@Test
+	public void codeWrittenForTheOldInventoryFormatStillRuns() throws Exception {
+		// IA écrites pour une entrée par modèle : elles parcourent alterations et lisent base.
+		lazyItems = Map.of(292, 2);
+		lazyPieces = List.of(new ComponentInstance(900, 292, Map.of(Entity.STAT_STRENGTH, 7)));
+		attachAI(a1, "function beforeFight() { var n = 0\nfor (var c in getInventory().components) {\n"
+			+ "var b = c.base\nfor (var a in c.alterations) { n++ } }\nsetRegister('ok', 'ok ' + n) }");
+		attachJsAI(a2, "function beforeFight() { var inv = Fight.me.getInventory(); var n = 0;"
+			+ " for (const c of inv.components) { for (const a of c.alterations ?? []) n++; for (const a of c.alterations) n++; }"
+			+ " Registers.set('ok', 'ok ' + n); }\nfunction turn() {}");
+		attachAI(b1, "");
+		runFight();
+		Assert.assertEquals("ok 0", a1.getRegister("ok"));
+		Assert.assertEquals("ok 0", a2.getRegister("ok"));
 	}
 }
