@@ -329,10 +329,10 @@ public class TestLoadoutObject extends FightTestBase {
 		a1.addWeapon(com.leekwars.generator.weapons.Weapons.getWeapon(47));
 		int strength = a1.getStrength();
 		run("function beforeFight() { var l = getCurrentLoadout()\n"
-			+ "setRegister('before', jsonEncode([l.name, l.weapons, l.chips, l.components, l.stats.strength, l.stats.life]))\n"
+			+ "setRegister('before', jsonEncode([l.name, l.weapons, l.chips, l.components, l.capitals.strength, l.capitals.life, l.stats.strength == getStrength()]))\n"
 			+ "setRegister('ok', '' + setLoadout(l))\n"
 			+ "setRegister('after', jsonEncode(getCurrentLoadout().components)) }", "");
-		Assert.assertEquals("[\"\",[47],[],[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}}],40,0]", a1.getRegister("before"));
+		Assert.assertEquals("[\"\",[47],[],[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}}],40,0,true]", a1.getRegister("before"));
 		Assert.assertEquals("true", a1.getRegister("ok"));
 		Assert.assertEquals("[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}}]", a1.getRegister("after"));
 		Assert.assertEquals(List.of(47), weapons(a1));
@@ -346,8 +346,8 @@ public class TestLoadoutObject extends FightTestBase {
 		fight.getState().setRestatPotionsAvailable(FARMER, 10);
 		run("function beforeFight() { setLoadout({name: 'Tank', chips: [CHIP_FLASH], components: [{item: 292, stats: {strength: 7}}], stats: {strength: 10}})\n"
 			+ "var l = getCurrentLoadout()\n"
-			+ "setRegister('l', jsonEncode([l.name, l.chips, l.components, l.stats.strength])) }", "");
-		Assert.assertEquals("[\"Tank\",[6],[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}}],10]", a1.getRegister("l"));
+			+ "setRegister('l', jsonEncode([l.name, l.chips, l.components, l.capitals.strength, l.stats.strength])) }", "");
+		Assert.assertEquals("[\"Tank\",[6],[{\"base\":{\"cores\":10,\"frequency\":30,\"tp\":1},\"bonuses\":{\"strength\":7},\"item\":292,\"stats\":{\"cores\":10,\"frequency\":30,\"strength\":7,\"tp\":1}}],10,17]", a1.getRegister("l"));
 	}
 
 	@Test
@@ -355,7 +355,7 @@ public class TestLoadoutObject extends FightTestBase {
 		own(Map.of(47, 1));
 		a1.addWeapon(com.leekwars.generator.weapons.Weapons.getWeapon(47));
 		a2.addWeapon(com.leekwars.generator.weapons.Weapons.getWeapon(47));
-		attachJsAI(a1, "function beforeFight() { var l = Fight.me.getCurrentLoadout(); Registers.set('w', JSON.stringify(l.weapons) + ' ' + typeof l.stats.strength); }\nfunction turn() {}");
+		attachJsAI(a1, "function beforeFight() { var l = Fight.me.getCurrentLoadout(); Registers.set('w', JSON.stringify(l.weapons) + ' ' + typeof l.capitals.strength); }\nfunction turn() {}");
 		attachAI(a2, new leekscript.compiler.AIFile("loadout_current_" + System.nanoTime() + ".py",
 			"def beforeFight():\n    l = Fight.me.getCurrentLoadout()\n    Registers.set('w', str(l['weapons']) + ' ' + str(len(l['components'])))\n\ndef turn():\n    pass\n",
 			System.currentTimeMillis(), leekscript.compiler.LeekScript.LATEST_VERSION, a2.getId(), false));
@@ -386,9 +386,9 @@ public class TestLoadoutObject extends FightTestBase {
 		own(Map.of(47, 1));
 		a1.setCapitalStats(Map.of(Entity.STAT_STRENGTH, 40));
 		run("function beforeFight() { setLoadout({stats: {strength: 10}})\n"
-			+ "setRegister('a', '' + getCurrentLoadout().stats.strength)\n"
+			+ "setRegister('a', '' + getCurrentLoadout().capitals.strength)\n"
 			+ "setLoadout({weapons: [WEAPON_M_LASER], stats: {strength: 10}}, false)\n"
-			+ "setRegister('b', '' + getCurrentLoadout().stats.strength) }", "");
+			+ "setRegister('b', '' + getCurrentLoadout().capitals.strength) }", "");
 		Assert.assertEquals("10", a1.getRegister("a"));
 		Assert.assertEquals("40", a1.getRegister("b"));
 		Assert.assertEquals(40, a1.getStrength());

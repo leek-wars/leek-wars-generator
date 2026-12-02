@@ -405,7 +405,8 @@ public class LoadoutClass {
 	/**
 	 * Équipement que ce poireau porte en ce moment, au format de getLoadout : setLoadout le
 	 * reprend tel quel. Chaque composant est décrit comme une pièce de getInventory (base, stats
-	 * totales, bonuses de la pièce qu'il tient), et stats est le capital investi par caractéristique.
+	 * totales, bonuses de la pièce qu'il tient) ; stats donne les caractéristiques du poireau et
+	 * capitals le capital investi dans chacune.
 	 */
 	public static Object getCurrentLoadout(EntityAI ai) throws LeekRunException {
 		return LeekValueManager.parseJSON(readCurrentLoadout(ai), ai);
@@ -438,12 +439,15 @@ public class LoadoutClass {
 		var capital = entity.getCurrentCapitalStats();
 		var rules = Generator.getLoadoutRules();
 		var stats = Json.createObject();
+		var capitals = Json.createObject();
 		for (var stat : Entity.STAT_NAMES.entrySet()) {
+			stats.put(stat.getKey(), entity.getBaseStats().getStat(stat.getValue()));
 			int bonus = capital == null ? 0 : capital.getOrDefault(stat.getValue(), 0);
 			// -1 (barème inconnu) compte pour 0 : sans capital investi, setLoadout garde celui du poireau.
-			stats.put(stat.getKey(), rules == null ? 0 : Math.max(0, rules.capitalFor(stat.getKey(), bonus)));
+			capitals.put(stat.getKey(), rules == null ? 0 : Math.max(0, rules.capitalFor(stat.getKey(), bonus)));
 		}
 		out.set("stats", stats);
+		out.set("capitals", capitals);
 		return out;
 	}
 
@@ -497,7 +501,8 @@ public class LoadoutClass {
 		out.set("components", components);
 
 		var stats = Json.createObject();
-		var sourceStats = source.path("stats");
+		// Capital investi : capitals (getCurrentLoadout, dont stats est le total), sinon stats (format d'export).
+		var sourceStats = source.has("capitals") ? source.path("capitals") : source.path("stats");
 		for (var stat : Entity.STAT_NAMES.keySet()) {
 			var value = sourceStats.path(stat);
 			double capital = toDouble(value);
