@@ -17,7 +17,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.PriorityQueue;
 import java.util.Set;
 
 import javax.imageio.ImageIO;
@@ -66,22 +65,13 @@ public class Map {
 	// Cases parcourues par les recherches de chemin (A*, parcours en largeur) depuis la création de la
 	// carte : leur travail réel, que les fonctions de combat facturent par différence
 	private long searchedCells = 0;
-
-	// Entrée de la file ouverte de l'A*. Son poids f est figé à la construction :
-	// la clé de tri ne doit JAMAIS être mutée tant que l'entrée est dans le tas.
-	// java.util.PriorityQueue n'a pas de decrease-key et ne re-trie pas un élément
-	// déjà présent — modifier son poids en place corromprait l'invariant du tas et
-	// ferait rendre des chemins non minimaux. On empile donc une nouvelle entrée à
-	// chaque amélioration (lazy deletion) plutôt que de modifier une case en place.
-	private static final class AStarNode {
-		final Cell cell;
-		final float weight;
-		AStarNode(Cell cell, float weight) {
-			this.cell = cell;
-			this.weight = weight;
-		}
-	}
-	private static final Comparator<AStarNode> ASTAR_WEIGHT = (a, b) -> Float.compare(a.weight, b.weight);
+	// Tas de l'A* : l'algorithme de java.util.PriorityQueue (mêmes égalités départagées pareil,
+	// donc mêmes chemins), sur des poids entiers et des tableaux réutilisés d'une recherche à l'autre.
+	// Le poids d'une entrée est figé : une case améliorée est empilée de nouveau, et son entrée
+	// périmée sautée au retrait (lazy deletion, cf getAStarPath)
+	private Cell[] heapCells = new Cell[64];
+	private int[] heapWeights = new int[64];
+	private int heapSize = 0;
 
 	public static Map generateMap(State state, int context, int width, int height, int obstacles_count, List<Team> teams, ObjectNode custom_map) {
 
@@ -339,6 +329,7 @@ public class Map {
 			Cell c = cells.get(i);
 			coord[c.getX() - min_x][c.getY() - min_y] = c;
 		}
+		for (Cell c : cells) c.around = computeCellsAround(c);
 	}
 
 	public Map(Map map, State state) {
@@ -888,28 +879,30 @@ public class Map {
 		int b = Math.abs(start.getX() - end.getX());
 		int dx = start.getX() > end.getX() ? -1 : 1;
 		int dy = start.getY() < end.getY() ? 1 : -1;
-		List<Integer> path = new ArrayList<Integer>((b + 1) * 2);
+		// Par colonne : la première ligne et le nombre de cases traversées
+		int[] path = new int[(b + 1) * 2];
+		int size = 0;
 
 		if (b == 0) {
-			path.add(0);
-			path.add(a + 1);
+			path[size++] = 0;
+			path[size++] = a + 1;
 		} else {
 			double d = (double) a / (double) b / 2.0;
 			int h = 0;
 			for (int i = 0; i < b; ++i) {
 				double y = 0.5 + (i * 2 + 1) * d;
-				path.add(h);
-				path.add((int) Math.ceil(y - 0.00001) - h);
+				path[size++] = h;
+				path[size++] = (int) Math.ceil(y - 0.00001) - h;
 				h = (int) Math.floor(y + 0.00001);
 			}
-			path.add(h);
-			path.add(a + 1 - h);
+			path[size++] = h;
+			path[size++] = a + 1 - h;
 		}
 
-		for (int p = 0; p < path.size(); p += 2) {
-			for (int i = 0; i < path.get(p + 1); ++i) {
+		for (int p = 0; p < size; p += 2) {
+			for (int i = 0; i < path[p + 1]; ++i) {
 
-				Cell cell = getCell(start.getX() + (p / 2) * dx, start.getY() + (path.get(p) + i) * dy);
+				Cell cell = getCell(start.getX() + (p / 2) * dx, start.getY() + (path[p] + i) * dy);
 
 				if (cell == null)
 					return false;
@@ -939,6 +932,15 @@ public class Map {
 
 
 	public Cell[] getCellsAround(Cell c) {
+		return c != null && c.around != null ? c.around.clone() : computeCellsAround(c);
+	}
+
+	/** Les voisines, sans copie : à ne pas modifier. */
+	private Cell[] cellsAround(Cell c) {
+		return c.around != null ? c.around : computeCellsAround(c);
+	}
+
+	private Cell[] computeCellsAround(Cell c) {
 		return new Cell[] { getCellByDir(c, SOUTH), getCellByDir(c, WEST), getCellByDir(c, NORTH), getCellByDir(c, EAST) };
 	}
 
@@ -1152,20 +1154,22 @@ public class Map {
 		}
 		final int run = astarRun;
 
-		// Skip HashSet allocation for the common single-target / no-ignore case;
-		// List.contains on a 1-element ArrayList is just one ref-equality check.
-		final boolean smallEnd = endCells.size() <= 4;
+		// Peu de cases d'arrivée ou à ignorer (le cas courant) : un tableau parcouru par identité,
+		// comme List.contains (Cell n'a pas d'equals) ; au-delà, un HashSet
+		final Cell[] ends = endCells.toArray(new Cell[0]);
+		final boolean smallEnd = ends.length <= 4;
 		final Set<Cell> endSet = smallEnd ? null : new HashSet<>(endCells);
 		final boolean smallIgnore = cells_to_ignore == null || cells_to_ignore.size() <= 4;
+		final Cell[] ignores = smallIgnore && cells_to_ignore != null ? cells_to_ignore.toArray(new Cell[0]) : null;
 		final Set<Cell> ignoreSet = smallIgnore ? null : new HashSet<>(cells_to_ignore);
 
-		PriorityQueue<AStarNode> open = new PriorityQueue<>(ASTAR_WEIGHT);
+		heapSize = 0;
 		c1.cost = 0;
 		c1.astarVisitedRun = run;
-		open.add(new AStarNode(c1, 0));
+		heapAdd(c1, 0);
 
-		while (!open.isEmpty()) {
-			Cell u = open.poll().cell;
+		while (heapSize > 0) {
+			Cell u = heapPoll();
 			// Lazy deletion : la première fois qu'une case sort du tas, son coût est
 			// optimal (heuristique consistante + poids figés) ; on la ferme. Les
 			// entrées périmées d'une case déjà fermée qui remontent ensuite sont
@@ -1174,7 +1178,7 @@ public class Map {
 			u.astarClosedRun = run;
 			searchedCells++;
 
-			if (smallEnd ? endCells.contains(u) : endSet.contains(u)) {
+			if (smallEnd ? containsCell(ends, u) : endSet.contains(u)) {
 				List<Cell> result = new ArrayList<>(u.cost);
 				int s = u.cost;
 				while (s-- >= 1) {
@@ -1183,22 +1187,18 @@ public class Map {
 				}
 				Collections.reverse(result);
 				Cell last = result.get(result.size() - 1);
-				boolean inIgnore = smallIgnore
-					? (cells_to_ignore != null && cells_to_ignore.contains(last))
-					: ignoreSet.contains(last);
+				boolean inIgnore = smallIgnore ? containsCell(ignores, last) : ignoreSet.contains(last);
 				if (last.getPlayer(this) != null && !inIgnore) {
 					result.remove(result.size() - 1);
 				}
 				return result;
 			}
 
-			for (Cell c : getCellsAround(u)) {
+			for (Cell c : cellsAround(u)) {
 				if (c == null || c.astarClosedRun == run || !c.isWalkable()) continue;
 				if (c.getPlayer(this) != null) {
-					boolean inIgnore = smallIgnore
-						? (cells_to_ignore != null && cells_to_ignore.contains(c))
-						: ignoreSet.contains(c);
-					boolean inEnd = smallEnd ? endCells.contains(c) : endSet.contains(c);
+					boolean inIgnore = smallIgnore ? containsCell(ignores, c) : ignoreSet.contains(c);
+					boolean inEnd = smallEnd ? containsCell(ends, c) : endSet.contains(c);
 					if (!inIgnore && !inEnd) continue;
 				}
 
@@ -1210,11 +1210,70 @@ public class Map {
 					// Nouvelle entrée à chaque amélioration : son poids f est figé, ce
 					// qui garde le tas cohérent sans decrease-key. L'entrée périmée
 					// éventuelle sera sautée au poll() grâce au garde astarClosedRun.
-					open.add(new AStarNode(c, c.cost + Pathfinding.getCaseDistance(c, endCells)));
+					heapAdd(c, c.cost + caseDistance(c, ends));
 				}
 			}
 		}
 		return null;
+	}
+
+	/** Pathfinding.getCaseDistance(c, cells), sur un tableau. */
+	private static int caseDistance(Cell c, Cell[] cells) {
+		int dist = -1;
+		for (Cell c2 : cells) {
+			int d = Math.abs(c.getX() - c2.getX()) + Math.abs(c.getY() - c2.getY());
+			if (dist == -1 || d < dist) dist = d;
+		}
+		return dist;
+	}
+
+	private static boolean containsCell(Cell[] cells, Cell cell) {
+		if (cells == null) return false;
+		for (Cell c : cells) if (c == cell) return true;
+		return false;
+	}
+
+	/** PriorityQueue.offer (siftUpUsingComparator), le poids pour comparateur. */
+	private void heapAdd(Cell cell, int weight) {
+		int k = heapSize;
+		if (k >= heapCells.length) {
+			heapCells = Arrays.copyOf(heapCells, k * 2);
+			heapWeights = Arrays.copyOf(heapWeights, k * 2);
+		}
+		while (k > 0) {
+			int parent = (k - 1) >>> 1;
+			if (weight >= heapWeights[parent]) break;
+			heapCells[k] = heapCells[parent];
+			heapWeights[k] = heapWeights[parent];
+			k = parent;
+		}
+		heapCells[k] = cell;
+		heapWeights[k] = weight;
+		heapSize++;
+	}
+
+	/** PriorityQueue.poll (siftDownUsingComparator). */
+	private Cell heapPoll() {
+		Cell result = heapCells[0];
+		int n = --heapSize;
+		Cell x = heapCells[n];
+		int weight = heapWeights[n];
+		heapCells[n] = null;
+		if (n > 0) {
+			int k = 0, half = n >>> 1;
+			while (k < half) {
+				int child = (k << 1) + 1;
+				int right = child + 1;
+				if (right < n && heapWeights[child] > heapWeights[right]) child = right;
+				if (weight <= heapWeights[child]) break;
+				heapCells[k] = heapCells[child];
+				heapWeights[k] = heapWeights[child];
+				k = child;
+			}
+			heapCells[k] = x;
+			heapWeights[k] = weight;
+		}
+		return result;
 	}
 
 

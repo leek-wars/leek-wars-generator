@@ -8,6 +8,9 @@ public class Cell {
 	// Liste des cases de la carte qui a créé celle-ci, posée par Map seulement (cf Map.isOwnCell) :
 	// une case créée ailleurs, ou copiée, n'appartient à aucune carte
 	final Object owner;
+	// Les 4 voisines (sud, ouest, nord, est ; null hors carte), calculées une fois par la carte
+	// qui crée la case : la géométrie ne change pas, et ses copies partagent ses cases
+	Cell[] around;
 
 	private boolean walkable;
 	private int obstacle;
