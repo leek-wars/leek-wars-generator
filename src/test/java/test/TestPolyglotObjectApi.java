@@ -321,7 +321,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 			// Une IA Python se comporte comme du Python : round(2.5) y vaut 2 (arrondi bancaire),
 			// là où LeekScript et JS donnent 3. L'écart est ASSUMÉ et documenté, pas masqué.
 			Assert.assertEquals(2L, ((Number) evalPy(sb, "round(2.5)")).longValue());
-			// random est seedé par pythonDeterminismGuard : randrange est déterministe, donc
+			// random est seedé par PY_DETERMINISM_GUARD : randrange est déterministe, donc
 			// utilisable directement, sans passer par un Math.randInt maison.
 			Assert.assertEquals(true, evalPy(sb, "0 <= __import__('random').randrange(0, 3) < 3"));
 		}

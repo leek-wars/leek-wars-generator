@@ -1463,8 +1463,7 @@ public class PolyglotEntityAI extends EntityAI {
 			long seed = getRandom().getLong(0, Integer.MAX_VALUE - 1);
 			context.getBindings(languageId).putMember("__lw_charge", chargeProxy());
 			context.getBindings(languageId).putMember("__lw_stdcosts_json", stdCostsJson());
-			evalPrelude("determinism", PY_DETERMINISM_GUARD);
-			evalPrelude("determinism-seed", pythonDeterminismCall(seed));
+			evalPrelude("determinism", PY_DETERMINISM_GUARD).execute(seed);
 			evalPrelude("charge", PY_CHARGE_GUARD);
 			evalPrelude("console", PY_CONSOLE_SETUP);
 			if (PY_OBJECT_API != null) {
@@ -1534,8 +1533,8 @@ public class PolyglotEntityAI extends EntityAI {
 			// la panne de #4627/#4747/#4999. Mesure par TestPythonSetupPressure (bissection des
 			// etapes du setup) : sans cet import, 300 contextes ne fuient plus rien. uuid4 reste
 			// deterministe sans patch : il tire ses 16 octets de os.urandom, patche ci-dessous.
-			// Corps dans une fonction : aucun nom interne ne reste dans les globals du joueur. Source
-			// CONSTANTE (compilee une fois par l'engine partage), la graine arrive par pythonDeterminismCall.
+			// Corps dans une fonction, rendue (et retiree des globals) a la fin : aucun nom _lw ne reste au
+			// joueur. Source CONSTANTE (compilee une fois par l'engine partage), l'hote l'appelle avec la graine.
 			"import sys\n"
 			+ "import os, random, time\n"
 			+ "def _lw_determinism(seed):\n"
@@ -1581,17 +1580,8 @@ public class PolyglotEntityAI extends EntityAI {
 			// datetime en Python pur : sans _datetime, datetime.py charge _pydatetime a son premier import
 			// (pas ici : ~50 ms par contexte), dont les classes lisent l'heure par le module time fige.
 			+ "sys.modules.pop('datetime', None)\n"
-			+ "sys.modules['_datetime'] = None\n";
-
-	/** Seule partie du garde propre au contexte : l'appel avec la graine du combat. */
-	private static String pythonDeterminismCall(long seed) {
-		return "_lw_determinism(" + seed + ")\ndel _lw_determinism\n";
-	}
-
-	/** Garde complet en une seule source (bissection de TestPythonSetupPressure). */
-	private static String pythonDeterminismGuard(long seed) {
-		return PY_DETERMINISM_GUARD + pythonDeterminismCall(seed);
-	}
+			+ "sys.modules['_datetime'] = None\n"
+			+ "(_lw_determinism, globals().pop('_lw_determinism'))[0]\n";
 
 	@Override
 	public Object runIA(Session session) throws LeekRunException {

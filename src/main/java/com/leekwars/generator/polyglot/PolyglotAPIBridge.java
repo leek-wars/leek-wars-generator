@@ -258,15 +258,13 @@ public class PolyglotAPIBridge {
 				// LeekRunException (TOO_MUCH_OPERATIONS) est checked : emballee, runIA la deballe.
 				int cost = COSTS.getOrDefault(name, 0);
 				if (cost > 0) {
-					try {
-						ai.ops(cost);
-					} catch (leekscript.runner.LeekRunException e) {
-						throw new RuntimeException(e);
-					}
+					ai.ops(cost);
 				}
 				Object result = TypeMarshaller.toGuest(m.invoke(null, callArgs), python);
 				done = true;
 				return result;
+			} catch (LeekRunException e) {
+				throw new RuntimeException(e);
 			} catch (InvocationTargetException ite) {
 				Throwable cause = ite.getCause();
 				// LeekRunException (checked) et autres erreurs remontent comme exception hote ;

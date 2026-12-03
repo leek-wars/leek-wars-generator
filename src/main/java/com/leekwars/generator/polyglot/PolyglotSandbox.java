@@ -454,7 +454,7 @@ public class PolyglotSandbox implements AutoCloseable {
 		if (fileSystem != null) {
 			// NB : PAS d'option python.PythonPath ici — elle est TRUSTED-only, la policy ISOLATED
 			// la rejette. Le montage /ai est ajoute a sys.path COTE GUEST par le garde de
-			// determinisme (PolyglotEntityAI.pythonDeterminismGuard), en FIN de path pour que la
+			// determinisme (PolyglotEntityAI.PY_DETERMINISM_GUARD), en FIN de path pour que la
 			// stdlib garde la priorite sur les fichiers du joueur.
 			builder.allowIO(IOAccess.newBuilder().fileSystem(fileSystem).build());
 			// NB : PAS d'option js.esm-bare-specifier-relative-lookup non plus (TRUSTED-only,

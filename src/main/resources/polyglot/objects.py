@@ -792,7 +792,7 @@ def _lw_build(G, NAMES):
 
     # Math : UNIQUEMENT ce que Python n'a pas. Le module `math`, les builtins (abs, round, min,
     # max, pow) et `random` restent la reference — le moteur seede deja `random` (cf.
-    # pythonDeterminismGuard), donc random.randrange() est deterministe et utilisable tel quel.
+    # PY_DETERMINISM_GUARD), donc random.randrange() est deterministe et utilisable tel quel.
     #
     # On ne double PAS la stdlib : un conteneur Math qui reprendrait sqrt/cos/round ferait
     # cohabiter `Math` et `math` a une majuscule pres, pour un doublon integral. Et surtout, une

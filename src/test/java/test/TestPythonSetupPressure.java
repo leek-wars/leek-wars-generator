@@ -172,23 +172,19 @@ public class TestPythonSetupPressure extends FightTestBase {
 			c.getBindings(LANG).putMember("__lw_charge", m.invoke(ai));
 		}
 		if (STEPS.contains("guard")) {
-			java.lang.reflect.Method m = PolyglotEntityAI.class.getDeclaredMethod("pythonDeterminismGuard", long.class);
-			m.setAccessible(true);
-			c.eval(LANG, (String) m.invoke(null, (long) i));
+			c.eval(LANG, determinismGuard()).execute((long) i);
 		}
 		// Sous-bissection de la garde de determinisme : imports seuls / patches sans le bloc
 		// datetime / imports + bloc datetime seul.
 		if (STEPS.contains("guard-imports") || STEPS.contains("guard-pre") || STEPS.contains("guard-dt")) {
-			java.lang.reflect.Method m = PolyglotEntityAI.class.getDeclaredMethod("pythonDeterminismGuard", long.class);
-			m.setAccessible(true);
-			String guard = (String) m.invoke(null, (long) i);
+			String guard = determinismGuard();
 			// Le garde : la fonction _lw_determinism(seed), le bloc datetime (au niveau du module), puis
-			// l'appel : on coupe au bloc datetime et on garde l'appel du cote des patches.
+			// l'expression qui rend la fonction : on coupe au bloc datetime, la fonction cote patches.
 			int dt = guard.indexOf("sys.modules.pop('datetime'");
-			int call = guard.indexOf("_lw_determinism(", dt);
+			int call = guard.indexOf("(_lw_determinism,", dt);
 			String imports = "import sys\nimport os, random, uuid, time, datetime\n";
 			if (STEPS.contains("guard-imports")) c.eval(LANG, imports);
-			if (STEPS.contains("guard-pre")) c.eval(LANG, guard.substring(0, dt) + guard.substring(call));
+			if (STEPS.contains("guard-pre")) c.eval(LANG, guard.substring(0, dt) + guard.substring(call)).execute((long) i);
 			if (STEPS.contains("guard-dt")) c.eval(LANG, imports + guard.substring(dt, call));
 		}
 		// import:<module> : un import de la stdlib isole (bissection des imports de la garde).
@@ -316,5 +312,12 @@ public class TestPythonSetupPressure extends FightTestBase {
 		}
 		System.out.println("[pressure] bilan : " + ok + " contextes ok, " + oom + " annules au setup sur " + CONTEXTS);
 		Assert.assertEquals("un setup Python trivial ne doit jamais depasser son cap, meme isolate plein", 0, oom);
+	}
+
+	/** Source constante du garde de determinisme Python : elle rend _lw_determinism(seed). */
+	private static String determinismGuard() throws Exception {
+		java.lang.reflect.Field f = PolyglotEntityAI.class.getDeclaredField("PY_DETERMINISM_GUARD");
+		f.setAccessible(true);
+		return (String) f.get(null);
 	}
 }

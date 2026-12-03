@@ -57,7 +57,7 @@ entiers LeekScript font **64 bits** quand les opérateurs bitwise de JS travaill
 ## Déterminisme
 
 Un combat doit se rejouer à l'identique depuis sa seed. Le RNG est seedé et gelé, l'horloge
-murale figée, et côté Python `pythonDeterminismGuard` reroute aussi `os.urandom`,
+murale figée, et côté Python `PY_DETERMINISM_GUARD` reroute aussi `os.urandom`,
 `SystemRandom`, `uuid4` et les `random.Random()` créés sans graine. `random.randrange()` est
 donc déterministe et se recommande sans réserve dans la documentation joueur.
 
