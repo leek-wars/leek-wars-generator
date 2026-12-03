@@ -250,6 +250,8 @@ public class PolyglotSandbox implements AutoCloseable {
 	 */
 	private static final Map<String, Engine> ENGINES = new ConcurrentHashMap<>();
 	private final List<Context> contexts = Collections.synchronizedList(new ArrayList<>());
+	/** Cellules des operations hote branchees sur un contexte, rendues au pool une fois ce contexte ferme. */
+	private final Map<Context, HostOperationsCell> hostCells = new ConcurrentHashMap<>();
 
 	public PolyglotSandbox(String... languages) {
 		this(DEFAULT_STATEMENT_LIMIT, languages);
@@ -567,12 +569,40 @@ public class PolyglotSandbox implements AutoCloseable {
 	}
 
 	/**
-	 * Oublie un contexte deja ferme (par {@code PolyglotEntityAI.closeContext}), pour qu'il ne soit pas
-	 * retenu jusqu'a {@link #close()}. Sans ca, une IA reconstruite a chaque tour (timeout / limite)
-	 * accumulerait ses contextes morts dans la liste pour tout le combat.
+	 * Ferme un contexte et l'oublie, pour qu'il ne soit pas retenu jusqu'a {@link #close()} : sans ca, une
+	 * IA reconstruite a chaque tour (timeout / limite) accumulerait ses contextes morts dans la liste pour
+	 * tout le combat. Sa cellule des operations hote revient au pool si la fermeture a abouti (sinon
+	 * l'isolate la lit peut-etre encore).
 	 */
-	public void forgetContext(Context context) {
-		contexts.remove(context);
+	public void closeAndForget(Context context, boolean cancelIfExecuting) {
+		closeAndRelease(context, cancelIfExecuting);
+		contexts.remove(context); // apres : une Error de close le laisse a fermer par close()
+	}
+
+	private void closeAndRelease(Context context, boolean cancelIfExecuting) {
+		boolean closed = false;
+		try {
+			context.close(cancelIfExecuting);
+			closed = true;
+		} catch (Exception ignore) {
+			// best effort
+		}
+		releaseHostCell(context, closed);
+	}
+
+	/** Cellule des operations hote pour ce contexte (cf HostOperationsCell), suivie jusqu'a sa fermeture. */
+	HostOperationsCell acquireHostCell(Context context) {
+		HostOperationsCell cell = HostOperationsCell.acquire();
+		hostCells.put(context, cell);
+		return cell;
+	}
+
+	/** Oublie la cellule du contexte ; la rend au pool si l'isolate ne la lit plus (contexte ferme, ou branchement refuse). */
+	void releaseHostCell(Context context, boolean reusable) {
+		HostOperationsCell cell = hostCells.remove(context);
+		if (cell != null && reusable) {
+			cell.release();
+		}
 	}
 
 	@Override
@@ -583,11 +613,7 @@ public class PolyglotSandbox implements AutoCloseable {
 		// l'isolate, cf #OOM worker et le champ ENGINES). Ils vivent le temps de la JVM.
 		synchronized (contexts) {
 			for (Context context : contexts) {
-				try {
-					context.close(true); // cancelIfExecuting : ne relance pas si epuise
-				} catch (Exception ignore) {
-					// best effort
-				}
+				closeAndRelease(context, true); // cancelIfExecuting : ne relance pas si epuise
 			}
 			contexts.clear();
 		}

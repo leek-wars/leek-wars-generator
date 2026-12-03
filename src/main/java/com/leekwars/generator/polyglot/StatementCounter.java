@@ -83,7 +83,8 @@ public final class StatementCounter extends TruffleInstrument {
 	 * <li>execute("reset") : remet le compte a zero ;</li>
 	 * <li>execute("turn", budget, facteur, hote) : debut de tour, compte a zero ;</li>
 	 * <li>execute("host", hote) : operations faites par l'hote depuis le debut du tour ;</li>
-	 * <li>execute("exceeded") : vrai si le compte a depasse la limite (meme si le guest a attrape l'erreur).</li>
+	 * <li>execute("exceeded") : vrai si le compte a depasse la limite (meme si le guest a attrape l'erreur) ;</li>
+	 * <li>execute("attach", adresse, pid) : branche la cellule native de l'hote, avant le premier tour ; faux si refuse (cf {@link #attach}).</li>
 	 * </ul>
 	 * Le total du tour est hote + compte x facteur ; au-dela du budget, chaque operation comptee leve
 	 * {@link LimitReached} : attrapee par le guest, l'erreur revient a l'operation suivante. Le guest ne
@@ -98,6 +99,10 @@ public final class StatementCounter extends TruffleInstrument {
 	static final class CounterObject implements TruffleObject, Supplier<long[]> {
 		/** {compte, limite} : partage avec le langage qui y ajoute ses operations natives. */
 		final long[] cell = { 0L, Long.MAX_VALUE };
+		/** Cellule native de l'hote (cf {@link #attach}), 0 sans. */
+		long hostCell;
+		/** Premier tour commence : plus de branchement. */
+		boolean sealed;
 		long budget = Long.MAX_VALUE;
 		double factor = 1;
 		long host;
@@ -109,7 +114,41 @@ public final class StatementCounter extends TruffleInstrument {
 
 		/** Total du tour, dans l'unite du budget. */
 		long total() {
+			refreshHost();
 			return host + (long) (cell[0] * factor);
+		}
+
+		/**
+		 * Branche la cellule native ou l'hote tient ses operations du tour ({@link #HOST_OFFSET}) : il l'ecrit
+		 * apres chaque appel de l'API de combat, la ou il faisait execute("host"), une ecriture memoire au
+		 * lieu d'une traversee de la frontiere de l'isolate (~2 us). L'instrument la relit pour le total
+		 * (le lecteur du guest) et pour exceeded, pas a chaque operation : c'est le prelude de l'hote qui lit
+		 * le total apres chacun de ses appels (une lecture en memoire brute a chaque operation, que le compilateur
+		 * ne sort pas des boucles, ralentissait de 15 % la plus simple). Seulement pour un guest qui
+		 * n'atteint l'hote qu'a travers son prelude (JS : un joueur Python y accede par introspection).
+		 *
+		 * <p>Une adresse choisie par l'appelant fait lire la memoire du processus : accepte une fois, avant le
+		 * premier tour (donc avant le code du joueur), et seulement dans le processus de l'hote (pid), qui
+		 * partage son espace d'adresses (pas un isolate externe). Le guest n'a jamais cet objet (cf {@link ReaderObject}).
+		 */
+		private boolean attach(long address, long pid) {
+			if (address == 0 || hostCell != 0 || sealed || pid != ProcessHandle.current().pid()) {
+				return false;
+			}
+			hostCell = address;
+			return true;
+		}
+
+		/** Relit les operations de la cellule de l'hote, si elle est branchee, et la limite si elles ont change. */
+		@SuppressWarnings("removal") // Unsafe.getLong(adresse) : comme GraalPy dans la meme image
+		void refreshHost() {
+			if (hostCell != 0) {
+				long current = UNSAFE.getLong(hostCell + HOST_OFFSET);
+				if (current != host) {
+					host = current;
+					updateLimit();
+				}
+			}
 		}
 
 		/** Limite du compte : ce qui reste du budget apres l'hote, en operations comptees (0 si l'hote l'a deja epuise). */
@@ -129,11 +168,15 @@ public final class StatementCounter extends TruffleInstrument {
 					factor = interop.asDouble(args[2]);
 					host = interop.asLong(args[3]);
 					updateLimit();
-				} else if (command.equals("host") && args.length == 2) {
+					sealed = true;
+				} else if (command.equals("host") && args.length == 2 && hostCell == 0) {
 					host = interop.asLong(args[1]);
 					updateLimit();
 				} else if (command.equals("exceeded") && args.length == 1) {
+					refreshHost();
 					return cell[0] > cell[1];
+				} else if (command.equals("attach") && args.length == 3) {
+					return attach(interop.asLong(args[1]), interop.asLong(args[2]));
 				} else if (command.equals("reset") && args.length == 1) {
 					cell[0] = 0L;
 				} else {
@@ -145,7 +188,25 @@ public final class StatementCounter extends TruffleInstrument {
 		}
 	}
 
-	/** Facade du compteur pour le GUEST ({@link #READER_BINDING_NAME}) : execute() = total du tour, en lecture seule. */
+	/** Operations de l'hote dans sa cellule native, cf CounterObject.attach. */
+	public static final int HOST_OFFSET = 0;
+
+	private static final sun.misc.Unsafe UNSAFE = initUnsafe();
+
+	private static sun.misc.Unsafe initUnsafe() {
+		try {
+			java.lang.reflect.Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+			field.setAccessible(true);
+			return (sun.misc.Unsafe) field.get(null);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	/**
+	 * Facade du compteur pour le GUEST ({@link #READER_BINDING_NAME}) : execute() = total du tour. Rien a
+	 * changer pour le guest : la lecture recale seulement le compteur sur la cellule de l'hote (cf attach).
+	 */
 	@ExportLibrary(InteropLibrary.class)
 	static final class ReaderObject implements TruffleObject {
 		private final CounterObject counter;

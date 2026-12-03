@@ -231,6 +231,12 @@ public class PolyglotEntityAI extends EntityAI {
 	// Refetche a chaque (re)construction de contexte par ensureContext ; null si l'image ne l'embarque
 	// pas, ou sans son lecteur (image anterieure a combined-11) -> fallback temps CPU (non reproductible).
 	private Value statementCounter;
+	// Cellule native ou l'hote ecrit ses operations pour ce compteur (cf HostOperationsCell), detenue par le
+	// sandbox ; null hors JS, en isolate externe ou avec une image sans la commande "attach" :
+	// syncHostOperations traverse alors.
+	private HostOperationsCell hostCell;
+	// Faux : jamais de cellule, la traversee seule (cf setHostCellEnabled)
+	private boolean hostCellEnabled = true;
 	// Memoire retenue par le contexte (System.usedRAM), publiee par le meme instrument ; null sans
 	// l'image qui la publie. Refetchee avec le contexte, derniere mesure gardee (cf getUsedRAM).
 	private Value heapSize;
@@ -492,12 +498,7 @@ public class PolyglotEntityAI extends EntityAI {
 			}
 		} finally {
 			if (probe != null) {
-				try {
-					probe.close();
-				} catch (Exception ignore) {
-					// best effort
-				}
-				sandbox.forgetContext(probe);
+				sandbox.closeAndForget(probe, false);
 			}
 		}
 		// Apres la fermeture du contexte de parse : encore ouvert, il fausserait la sonde vers « sature ».
@@ -774,20 +775,24 @@ public class PolyglotEntityAI extends EntityAI {
 		// monte (imports du joueur casses). On ferme donc et on relaie l'erreur, que runIA
 		// traduit en erreur JOUEUR ; le tour suivant repartira d'un contexte neuf.
 		try {
-			PolyglotAPIBridge.install(context, languageId, this);
-			installDeterminismGuards();
 			// Compteur d'operations de l'image custom et son lecteur pour le guest, lies a CE contexte
 			// (refetches apres chaque reconstruction). Sans lecteur (image anterieure a combined-11), le
 			// compteur ne connait pas les commandes du generateur : repli temps CPU.
 			Value reader = PolyglotSandbox.operationsReaderBinding(context);
 			statementCounter = reader != null ? PolyglotSandbox.statementCounterBinding(context) : null;
+			externalIsolate = sandbox.isExternalIsolate(languageId);
+			// Avant les preludes, qui enveloppent alors les fonctions de l'hote (cf JS_HOST_SYNC)
+			if (hostCellEnabled && statementCounter != null && !externalIsolate && "js".equals(languageId)) {
+				attachHostCell();
+			}
+			PolyglotAPIBridge.install(context, languageId, this);
+			installDeterminismGuards(reader);
 			heapSize = PolyglotSandbox.heapSizeBinding(context);
 			heapMeasured = false;
 			if (heapSize == null && statementCounter != null && HEAP_BINDING_MISSING_LOGGED.compareAndSet(false, true)) {
 				// Meme instrument, compteur present mais pas la mesure : image anterieure a combined-6.
 				Log.w("PolyglotEntityAI", "Image isolate sans mesure du tas guest : System.usedRAM ne voit que l'hote");
 			}
-			externalIsolate = sandbox.isExternalIsolate(languageId);
 			// Redirige getOperations() cote guest (perf : evite ~100k+ aller-retours hote/tour sur une
 			// IA de recherche). Seulement avec l'instrument deterministe ; sinon le getOperations HOTE
 			// (fallback temps CPU) reste en place.
@@ -1309,6 +1314,60 @@ public class PolyglotEntityAI extends EntityAI {
 		}
 	}
 
+	/**
+	 * Branche une cellule native sur le compteur, avant le premier tour (l'instrument refuse ensuite) et
+	 * avant les preludes. L'instrument relit la cellule, et la limite avec, quand le guest lit son total :
+	 * JS_HOST_SYNC le lit apres chaque appel de l'hote. Pas en Python, dont le joueur atteint les
+	 * fonctions de combat par introspection. Le PID de ce processus ecarte un isolate externe, qui n'a pas
+	 * notre espace d'adresses. Image anterieure : la commande est inconnue, syncHostOperations traverse.
+	 */
+	private void attachHostCell() {
+		HostOperationsCell cell = sandbox.acquireHostCell(context);
+		cell.write(super.getOperations());
+		boolean attached;
+		try {
+			attached = statementCounter.execute("attach", cell.address(), ProcessHandle.current().pid()).asBoolean();
+		} catch (RuntimeException e) {
+			// Annule, interrompu ou a court de ressources : l'erreur remonte, le contexte est ferme. Sinon,
+			// une image qui ne connait pas la commande : la traversee reste. Dans le doute, la cellule reste au
+			// sandbox jusqu'a la fermeture du contexte (rendue tout de suite, un autre combat la prendrait).
+			if (e instanceof PolyglotException p && (p.isCancelled() || p.isInterrupted() || p.isResourceExhausted())) {
+				throw e;
+			}
+			return;
+		}
+		if (attached) {
+			hostCell = cell;
+		} else {
+			sandbox.releaseHostCell(context, true);
+		}
+	}
+
+	/**
+	 * Enveloppe les fonctions de l'hote (sac __lw, __lw_charge) pour lire le total du compteur apres chaque
+	 * appel : l'instrument y relit la cellule ou l'hote a ecrit ses operations, et la limite du compte avec
+	 * (cf attachHostCell). Avant les autres preludes, qui ne voient donc que les enveloppes. Autant
+	 * d'arguments que recus (l'hote choisit la surcharge a leur nombre) ; sans parametre declare (avec,
+	 * GraalJS compte des evenements de l'enveloppe au joueur) ; appel direct jusqu'a 3 arguments
+	 * (Reflect.apply sur arguments coute ~0,4 us), Reflect.apply capture au-dela.
+	 */
+	private static final String JS_HOST_SYNC =
+		"(function(R){'use strict';var RA=Reflect.apply;"
+		+ "function synced(h){return function(){var n=arguments.length,r;"
+		+ "if(n===0)r=h();else if(n===1)r=h(arguments[0]);else if(n===2)r=h(arguments[0],arguments[1]);"
+		+ "else if(n===3)r=h(arguments[0],arguments[1],arguments[2]);else r=RA(h,undefined,arguments);"
+		+ "R();return r;};}"
+		// Copie dans une fonction a part : les enveloppes ne retiennent pas le sac hote. Les noms aussi
+		// passent en tableau local : objects.js les relit sans traverser la frontiere.
+		+ "(function(){var G=globalThis.__lw,N=globalThis.__lw_names,n=N.length,W={},L=new Array(n);"
+		+ "for(var i=0;i<n;i++){var k=''+N[i],v=G[k];L[i]=k;W[k]=typeof v==='function'?synced(v):v;}"
+		+ "globalThis.__lw=W;globalThis.__lw_names=L;})();"
+		+ "globalThis.__lw_charge=synced(globalThis.__lw_charge);})";
+
+	private void writeHostCell() {
+		hostCell.write(super.getOperations());
+	}
+
 	/** Apres un appel de l'API de combat : compte pour le garde-fou CPU (CPU_NANOS_PER_HOST_CALL) et transmet les ops hote au compteur. */
 	void afterHostCall() {
 		hostCalls++;
@@ -1321,8 +1380,10 @@ public class PolyglotEntityAI extends EntityAI {
 	 * {@code ops()}, donc entre deux tels appels le total lu par le guest et la limite sont exacts.
 	 */
 	void syncHostOperations() {
-		if (statementCounter != null) {
-			// Le total lu par le guest et la limite du compteur suivent les operations de l'hote
+		// Le total lu par le guest et la limite du compteur suivent les operations de l'hote
+		if (hostCell != null) {
+			writeHostCell();
+		} else if (statementCounter != null) {
 			try { statementCounter.execute("host", super.getOperations()); } catch (Exception ignore) {}
 		}
 	}
@@ -1368,11 +1429,14 @@ public class PolyglotEntityAI extends EntityAI {
 	 * ne seraient pas reproductibles a partir de la seed du combat (re-simulation / verification) :
 	 * generateur aleatoire seede et fige, et horloge murale fixe.
 	 */
-	private void installDeterminismGuards() {
+	private void installDeterminismGuards(Value reader) {
 		if ("js".equals(languageId)) {
 			context.getBindings(languageId).putMember("__lw_random", (ProxyExecutable) args -> getRandom().getDouble());
 			context.getBindings(languageId).putMember("__lw_charge", chargeProxy());
 			context.getBindings(languageId).putMember("__lw_stdcosts_json", stdCostsJson());
+			if (hostCell != null) {
+				evalPrelude("host-sync", JS_HOST_SYNC).execute(reader);
+			}
 			evalPrelude("determinism", JS_DETERMINISM_GUARD);
 			evalPrelude("charge", JS_CHARGE_GUARD);
 			evalPrelude("console", JS_CONSOLE_SETUP);
@@ -2053,6 +2117,19 @@ public class PolyglotEntityAI extends EntityAI {
 		this.unexplainedFightBudgetNanos = nanos;
 	}
 
+	/**
+	 * Faux : pas de cellule des operations hote, la traversee seule (tests : memes comptes par les deux
+	 * chemins). Avant le premier tour : lu a la construction du contexte.
+	 */
+	public void setHostCellEnabled(boolean enabled) {
+		this.hostCellEnabled = enabled;
+	}
+
+	/** Adresse de la cellule des operations hote branchee, 0 sans (tests). */
+	public long hostCellAddress() {
+		return hostCell == null ? 0 : hostCell.address();
+	}
+
 	/** Regle le backstop wall-clock par tour (defaut {@value #DEFAULT_TURN_WALL_CLOCK_LIMIT_MS} ms). */
 	public void setTurnWallClockLimitMs(long ms) {
 		this.turnWallClockLimitMs = ms;
@@ -2087,6 +2164,9 @@ public class PolyglotEntityAI extends EntityAI {
 	private void beginCounterTurn() {
 		if (statementCounter == null) {
 			return;
+		}
+		if (hostCell != null) {
+			writeHostCell();
 		}
 		try {
 			statementCounter.execute("turn", getMaxOperations(), opsFactor, super.getOperations());
@@ -2407,18 +2487,12 @@ public class PolyglotEntityAI extends EntityAI {
 		chargeFlush = null;
 		discardCall = null;
 		if (context != null) {
-			try {
-				context.close(true); // cancelIfExecuting : ferme sans relancer
-			} catch (Exception ignore) {
-				// best effort
-			}
-			// Retirer du suivi du sandbox : sinon chaque contexte reconstruit (timeout, limite atteinte
-			// chaque tour...) s'accumulerait dans la liste pour tout le combat (retention memoire).
-			sandbox.forgetContext(context);
+			sandbox.closeAndForget(context, true); // cancelIfExecuting : ferme sans relancer
 			context = null;
 			contextGeneration++; // toute Value capturee sur ce contexte (callback de bulbe) est desormais perimee
 			statementCounter = null; // binding lie au contexte ferme ; refetche par ensureContext
 			heapSize = null;
+			hostCell = null; // rendue au pool par closeAndForget si la fermeture a abouti
 		}
 		// Le prochain ensureContext reconstruira un contexte neuf : on re-evaluera le source
 		// (entry et le namespace du module pointaient vers l'ancien contexte ferme ; garder ce dernier
