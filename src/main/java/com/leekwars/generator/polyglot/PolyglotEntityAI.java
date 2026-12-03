@@ -1994,15 +1994,17 @@ public class PolyglotEntityAI extends EntityAI {
 
 	/**
 	 * Echeance d'une execution, sur le thread du timer. Le temps que son thread a passe immobile pendant le GC de
-	 * l'isolate (cf {@link #gcWaitNanos}) n'est pas le sien : l'echeance est repoussee d'autant, d'une fois la
-	 * limite du tour au plus, et remesuree a la nouvelle echeance. Sinon le watchdog interrompt le tour.
+	 * l'isolate (cf {@link #gcWaitNanos}) n'est pas le sien : l'echeance est repoussee d'autant, de
+	 * {@link #GC_DEADLINE_EXTENSION_SHARE} fois la limite du tour au plus, et remesuree a la nouvelle echeance. Sinon
+	 * le watchdog interrompt le tour.
 	 */
 	private void onDeadline(Execution execution, Context running) {
 		if (execution.settled().get()) {
 			return;
 		}
 		long extended = execution.extendedNanos().get();
-		long extension = Math.min(gcWaitNanos(execution, blockedNanos(execution)), turnWallClockLimitMs * 1_000_000L) - extended;
+		long cap = (long) (turnWallClockLimitMs * 1_000_000L * GC_DEADLINE_EXTENSION_SHARE);
+		long extension = Math.min(gcWaitNanos(execution, blockedNanos(execution)), cap) - extended;
 		if (extension >= MIN_DEADLINE_EXTENSION_NANOS) {
 			execution.extendedNanos().set(extended + extension);
 			execution.watchdog().set(PolyglotSandbox.scheduleDeadline(() -> onDeadline(execution, running), (extension + 999_999) / 1_000_000));
@@ -2011,6 +2013,13 @@ public class PolyglotEntityAI extends EntityAI {
 			PolyglotSandbox.interruptAsync(running);
 		}
 	}
+
+	/**
+	 * Report d'echeance pour le GC attendu, au plus, en part de la limite du tour : sous forte pression du GC de
+	 * l'isolate, un report d'une limite entiere allongeait beaucoup les combats. Au-dela, le GC attendu coupe le tour
+	 * comme un depassement de l'IA.
+	 */
+	private static final double GC_DEADLINE_EXTENSION_SHARE = 0.5;
 
 	/** Report d'echeance en dessous duquel le watchdog n'attend plus : le GC n'a presque rien pris depuis le dernier. */
 	private static final long MIN_DEADLINE_EXTENSION_NANOS = 1_000_000L;
