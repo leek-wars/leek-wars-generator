@@ -210,15 +210,18 @@ public class PolyglotAPIBridge {
 		Object call() throws LeekRunException;
 	}
 
-	/** Un appel hôte facturé : 1 opération (plus ce que l'appel facture lui-même), puis ses ops transmises au compteur. */
+	/** Un appel hôte facturé : 1 opération (plus ce que l'appel facture lui-même), puis ses ops transmises au compteur, même s'il lève. */
 	private static Object charged(PolyglotEntityAI ai, HostCall call) {
+		boolean done = false;
 		try {
 			ai.ops(1);
 			Object result = call.call();
-			ai.afterHostCall();
+			done = true;
 			return result;
 		} catch (LeekRunException e) {
 			throw new RuntimeException(e); // TOO_MUCH_OPERATIONS : runIA la déballe
+		} finally {
+			ai.afterHostCall(done);
 		}
 	}
 
@@ -245,11 +248,12 @@ public class PolyglotAPIBridge {
 			Class<?>[] params = m.getParameterTypes();
 			Object[] callArgs = new Object[params.length];
 			callArgs[0] = ai;
-			for (int i = 1; i < params.length; i++) {
-				Value a = (i - 1) < args.length ? args[i - 1] : null;
-				callArgs[i] = TypeMarshaller.coerce(a, params[i], ai);
-			}
+			boolean done = false;
 			try {
+				for (int i = 1; i < params.length; i++) {
+					Value a = (i - 1) < args.length ? args[i - 1] : null;
+					callArgs[i] = TypeMarshaller.coerce(a, params[i], ai);
+				}
 				// Cout declare de la fonction, comme le ops(N) que LeekScript compile autour de l'appel.
 				// LeekRunException (TOO_MUCH_OPERATIONS) est checked : emballee, runIA la deballe.
 				int cost = COSTS.getOrDefault(name, 0);
@@ -261,9 +265,7 @@ public class PolyglotAPIBridge {
 					}
 				}
 				Object result = TypeMarshaller.toGuest(m.invoke(null, callArgs), python);
-				// La fonction de combat a pu charger des ops (ai.ops) : les transmettre au compteur
-				// pour le getOperations() cote guest (cf PolyglotEntityAI.installGuestGetOperations).
-				if (ai instanceof PolyglotEntityAI) ((PolyglotEntityAI) ai).afterHostCall();
+				done = true;
 				return result;
 			} catch (InvocationTargetException ite) {
 				Throwable cause = ite.getCause();
@@ -275,6 +277,10 @@ public class PolyglotAPIBridge {
 				throw new RuntimeException(cause == null ? ite : cause);
 			} catch (IllegalAccessException e) {
 				throw new RuntimeException(e);
+			} finally {
+				// Le marshalling et la fonction de combat ont pu facturer (ai.ops), meme si elle a leve et que
+				// le guest rattrape l'erreur : les transmettre au compteur (total lu par le guest, limite).
+				if (ai instanceof PolyglotEntityAI p) p.afterHostCall(done);
 			}
 		};
 	}

@@ -1354,9 +1354,10 @@ public class PolyglotEntityAI extends EntityAI {
 	private static final String JS_HOST_SYNC =
 		"(function(R){'use strict';var RA=Reflect.apply;"
 		+ "function synced(h){return function(){var n=arguments.length,r;"
-		+ "if(n===0)r=h();else if(n===1)r=h(arguments[0]);else if(n===2)r=h(arguments[0],arguments[1]);"
-		+ "else if(n===3)r=h(arguments[0],arguments[1],arguments[2]);else r=RA(h,undefined,arguments);"
-		+ "R();return r;};}"
+		// Apres une erreur de l'hote aussi (rattrapee par le guest), sans la masquer
+		+ "try{if(n===0)r=h();else if(n===1)r=h(arguments[0]);else if(n===2)r=h(arguments[0],arguments[1]);"
+		+ "else if(n===3)r=h(arguments[0],arguments[1],arguments[2]);else r=RA(h,undefined,arguments);}"
+		+ "catch(e){try{R();}catch(f){}throw e;}R();return r;};}"
 		// Copie dans une fonction a part : les enveloppes ne retiennent pas le sac hote. Les noms aussi
 		// passent en tableau local : objects.js les relit sans traverser la frontiere.
 		+ "(function(){var G=globalThis.__lw,N=globalThis.__lw_names,n=N.length,W={},L=new Array(n);"
@@ -1368,9 +1369,15 @@ public class PolyglotEntityAI extends EntityAI {
 		hostCell.write(super.getOperations());
 	}
 
-	/** Apres un appel de l'API de combat : compte pour le garde-fou CPU (CPU_NANOS_PER_HOST_CALL) et transmet les ops hote au compteur. */
-	void afterHostCall() {
-		hostCalls++;
+	/**
+	 * Apres un appel de l'API de combat, abouti ou non : transmet les ops hote au compteur (un appel qui a
+	 * facture puis leve, rattrape par le guest, ne lui laisse pas une limite trop haute) ; seul un appel
+	 * abouti compte pour le garde-fou CPU (CPU_NANOS_PER_HOST_CALL).
+	 */
+	void afterHostCall(boolean done) {
+		if (done) {
+			hostCalls++;
+		}
 		syncHostOperations();
 	}
 
@@ -1413,9 +1420,10 @@ public class PolyglotEntityAI extends EntityAI {
 					if (scaled > 0) {
 						try {
 							ops((int) scaled);
-							syncHostOperations(); // la charge a bouge mOperations -> la transmettre au compteur
 						} catch (LeekRunException e) {
 							throw new RuntimeException(e);
+						} finally {
+							syncHostOperations(); // la charge a bouge mOperations -> la transmettre au compteur
 						}
 					}
 				}
