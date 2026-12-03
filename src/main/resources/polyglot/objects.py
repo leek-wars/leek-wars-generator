@@ -924,9 +924,9 @@ def _lw_build(G, NAMES):
 import builtins as _lw_builtins
 for _lw_k, _lw_v in _lw_build(__lw, __lw_names).items():
     setattr(_lw_builtins, _lw_k, _lw_v)
-# Nettoyage du scope main : ni le sac, ni le builder, ni les residus des preludes (_lw_install du
-# charge guard...) ne doivent rester visibles du joueur. '_lw_k' en DERNIER (variable de la boucle).
-for _lw_k in ('__lw', '__lw_names', '_lw_build', '_lw_builtins', '_lw_install', '_lwb', '_lwc',
+# Nettoyage du scope main : ni le sac, ni le builder, ni les residus des preludes (console...) ne
+# doivent rester visibles du joueur. '_lw_k' en DERNIER (variable de la boucle).
+for _lw_k in ('__lw', '__lw_names', '_lw_build', '_lw_builtins', '_lwc',
               '_lw_mk_print', '_lw_v', '_lw_k'):
     try:
         del globals()[_lw_k]

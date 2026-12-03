@@ -151,6 +151,8 @@ public class TestPolyglotSecurity extends FightTestBase {
 			assertSeedDeterministic(sb, "python", "import random\nrandom.Random().random()");
 			assertSeedDeterministic(sb, "python", "import random\nrandom.SystemRandom().random()");
 			assertSeedDeterministic(sb, "python", "import random\nr = random.Random(1)\nr.seed()\nr.random()");
+			// Le garde ne relit pas le nom global random, que le joueur rebinde
+			assertSeedDeterministic(sb, "python", "from random import random, Random\nRandom().random()");
 		}
 	}
 

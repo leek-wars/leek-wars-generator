@@ -1539,9 +1539,11 @@ public class PolyglotEntityAI extends EntityAI {
 			"import sys\n"
 			+ "import os, random, time\n"
 			+ "def _lw_determinism(seed):\n"
-			+ "    r = random.Random(seed)\n"
+			// Classe capturee : le joueur rebinde le nom global random (from random import random)
+			+ "    Random = random.Random\n"
+			+ "    r = Random(seed)\n"
 			+ "    os.urandom = lambda n: bytes(r.getrandbits(8) for _ in range(n))\n"
-			+ "    random.SystemRandom = random.Random\n"
+			+ "    random.SystemRandom = Random\n"
 			+ "    module_seed = random.seed\n"
 			+ "    def seed_guard(a=None, *ar, **kw):\n        return module_seed(seed if a is None else a, *ar, **kw)\n"
 			+ "    random.seed = seed_guard\n"
@@ -1550,14 +1552,14 @@ public class PolyglotEntityAI extends EntityAI {
 			// passer par os.urandom. Flux a part, cree au premier besoin (os.urandom inchange). Trou
 			// restant (_random.Random) : cf CLAUDE.md.
 			+ "    instances = []\n"
-			+ "    instance_seed = random.Random.seed\n"
+			+ "    instance_seed = Random.seed\n"
 			+ "    def instance_seed_guard(self, a=None, version=2):\n"
 			+ "        if a is None:\n"
 			+ "            if not instances:\n"
-			+ "                instances.append(random.Random(seed + 1))\n"
+			+ "                instances.append(Random(seed + 1))\n"
 			+ "            a = instances[0].getrandbits(64)\n"
 			+ "        return instance_seed(self, a, version)\n"
-			+ "    random.Random.seed = instance_seed_guard\n"
+			+ "    Random.seed = instance_seed_guard\n"
 			+ "    time.time = lambda: 0.0\n    time.monotonic = lambda: 0.0\n    time.perf_counter = lambda: 0.0\n"
 			+ "    time.time_ns = lambda: 0\n    time.monotonic_ns = lambda: 0\n    time.perf_counter_ns = lambda: 0\n"
 			// Temps processeur : il depend de la charge du worker, comme l'horloge murale (GraalPy n'a ni
