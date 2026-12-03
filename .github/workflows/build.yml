@@ -20,6 +20,14 @@ permissions:
 
 jobs:
   build:
+    # Suite répartie sur plusieurs machines (gradle/test-shards.gradle) : chaque classe de test
+    # passe dans exactement une part, calculée par Gradle depuis l'index et le nombre de parts.
+    name: build ${{ matrix.part }}/${{ strategy.job-total }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Le nombre d'entrées fait le nombre de parts.
+        part: [1, 2, 3, 4, 5]
 
     # Self-hosted seulement sur le repo privé (consomme le quota). Le public
     # leek-wars/leek-wars-generator reste sur ubuntu-latest (gratuit, pas de
@@ -46,6 +54,9 @@ jobs:
     - uses: gradle/actions/setup-gradle@v4
       with:
         gradle-version: '9.2.1'
+        cache-read-only: true
+        # Un seul job sauve le cache Gradle (les autres ont le même) : moins d'entrées évincées.
+        cache-read-only: ${{ strategy.job-index != 0 }}
 
     - name: Download custom isolate image
       timeout-minutes: 10
@@ -53,19 +64,49 @@ jobs:
         ISOLATE_MIN_SPEED: 1048576
       run: sh libs/fetch-isolate.sh
 
-    - name: Build
-      run: gradle jar
     - name: Unit tests
-      run: gradle :test
-    # Isolate Python seul, que leekscript ne touche pas : pas quand leekscript appelle (~3 min).
-    - name: Python isolate leak tests (#4999, graalpython#1083)
-      if: ${{ !inputs.leekscript-ref }}
-      run: gradle :pythonLeakTest
+      env:
+        SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}
+      run: gradle :test -PtestShard="$SHARD"
+    # Une seule part construit le jar et le lance.
     - name: Integration tests
+      if: strategy.job-index == 0
       run: |
+        gradle jar
         java -jar generator.jar --analyze test/ai/basic.leek
         java -jar generator.jar test/scenario/scenario1.json
     # JVM tombée (SIGSEGV…) : son rapport hs_err, écrit dans le dossier du projet, dans le journal
+    - name: JVM crash report
+      if: failure()
+      run: tail -n +1 hs_err_pid*.log 2>/dev/null || true
+
+  # Isolate Python seul, que leekscript ne touche pas : pas quand leekscript appelle (~3 min).
+  # Job à part, en parallèle des parts de la suite.
+  python-leak:
+    if: ${{ !inputs.leekscript-ref }}
+    runs-on: ${{ github.repository == '5pilow/leek-wars-generator-private' && fromJSON('["self-hosted", "leekwars-generator"]') || 'ubuntu-latest' }}
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+      with:
+        repository: leek-wars/leekscript
+        ref: master
+        path: leekscript
+    - name: Set up JDK 25
+      uses: actions/setup-java@v4
+      with:
+        java-version: '25'
+        distribution: 'corretto'
+    - uses: gradle/actions/setup-gradle@v4
+      with:
+        gradle-version: '9.2.1'
+    - name: Download custom isolate image
+      timeout-minutes: 10
+      env:
+        ISOLATE_MIN_SPEED: 1048576
+      run: sh libs/fetch-isolate.sh
+    - name: Python isolate leak tests (#4999, graalpython#1083)
+      run: gradle :pythonLeakTest
     - name: JVM crash report
       if: failure()
       run: tail -n +1 hs_err_pid*.log 2>/dev/null || true
@@ -75,7 +116,7 @@ jobs:
   # du jeton. Seulement depuis le dépôt canonique, que compile le serveur (jamais depuis un
   # fork : le secret n'y existe pas et le serveur privé ne doit pas être sollicité).
   deploy:
-    needs: build
+    needs: [build, python-leak]
     if: github.event_name == 'push' && github.repository == 'leek-wars/leek-wars-generator'
     runs-on: ubuntu-latest
     # Le jeton est un secret de l'environnement `deploy`, limité à master.

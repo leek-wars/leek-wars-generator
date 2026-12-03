@@ -28,6 +28,21 @@ test {
 	systemProperties System.getProperties().findAll { k, v -> k.startsWith("leak.") }
 }
 
+// Répartition sur plusieurs runners en CI (-PtestShard=<index>/<total>), cf gradle/test-shards.gradle.
+// Poids : secondes mesurées sur une exécution complète, pour équilibrer les parts. TestPolyglotDoS
+// pèse à lui seul ~40 % de la suite : coupé par motif de méthode.
+ext.testShardSplits = ['test.TestPolyglotDoS': ['python*', 'js*']]
+// La part 0 construit aussi le jar et lance les tests d'intégration (~20 s de CI, ~60 à cette échelle).
+ext.testShardReserve = 60
+ext.testShardWeights = [
+	'test.TestPolyglotDoS.python*': 143, 'test.TestPolyglotDoS.js*': 91, 'test.TestPolyglotDoS': 66,
+	'test.TestQuantumFight': 116, 'test.TestQuantumDuel': 114, 'test.TestCompileStackOverflow': 34,
+	'test.TestPolyglotHooks': 22, 'test.TestPolyglotSandboxLeak': 18, 'test.TestPolyglotNativeOps': 15,
+	'test.TestPolyglotObjectApi': 12, 'test.TestBenchLanguages': 12, 'test.TestPolyglotSecurity': 7,
+	'test.TestPythonFight': 7, 'test.TestPolyglotHostCell': 6, 'test.TestBenchAnalyze': 5,
+]
+apply from: 'gradle/test-shards.gradle'
+
 // Pas de cache de piles glibc dans les JVM de test : la pile recyclee d'un TruffleCompilerThread detache
 // garde une page PROT_NONE (os::remove_stack_guard_pages) au-dessus des zones de garde du thread suivant,
 // et une recursion profonde y tue la JVM (SIGSEGV, code 139) au lieu de lever StackOverflowError.
