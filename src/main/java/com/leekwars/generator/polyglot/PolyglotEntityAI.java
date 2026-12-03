@@ -13,6 +13,7 @@ import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -129,8 +130,8 @@ public class PolyglotEntityAI extends EntityAI {
 	/**
 	 * Temps bloqué cumulé sur le combat (au-delà de la tolérance par tour) au-delà duquel l'IA est
 	 * neutralisée. Ne compte que les tours qui ont plus attendu que calculé. Budget large : la préemption
-	 * est retirée de la mesure, pas les arrêts de l'isolate partagé (GC, safepoints) que provoquent les
-	 * autres combats. Coupure NON déterministe, comme le backstop wall-clock.
+	 * et le GC de l'isolate partagé (cf gcWaitNanos) sont retirés de la mesure, pas ses autres arrêts
+	 * (safepoints) que provoquent les autres combats. Coupure NON déterministe, comme le backstop wall-clock.
 	 */
 	private static final long IDLE_FIGHT_BUDGET_NANOS = PolyglotEntityAI.DEFAULT_UNEXPLAINED_FIGHT_BUDGET_NANOS;
 	/** Statistiques d'ordonnancement du thread courant (Linux) : temps sur CPU, temps d'attente d'un CPU, en ns. */
@@ -1964,9 +1965,12 @@ public class PolyglotEntityAI extends EntityAI {
 
 	/**
 	 * Une execution gardee (tour, hook ou callback) : sa course avec le watchdog et les bases de sa
-	 * mesure d'attente ({@code startCpuNanos} &lt; 0 : pas de mesure).
+	 * mesure d'attente ({@code startCpuNanos} &lt; 0 : pas de mesure ; {@code startGcNanos} &lt; 0 : pas de temps
+	 * de GC de l'isolate). {@code schedstat} : statistiques d'ordonnancement de son thread, lisibles d'un autre
+	 * thread (null hors Linux) ; {@code extendedNanos} : report de l'echeance deja accorde, cf {@link #onDeadline}.
 	 */
-	private record Execution(AtomicBoolean settled, ScheduledFuture<?> watchdog, long startNanos, long startCpuNanos, long startRunQueueNanos, AtomicLong firedNanos) {}
+	private record Execution(AtomicBoolean settled, AtomicReference<ScheduledFuture<?>> watchdog, long startNanos, long startCpuNanos,
+			long startRunQueueNanos, long startGcNanos, long threadId, Path schedstat, AtomicLong extendedNanos, AtomicLong firedNanos) {}
 
 	/**
 	 * Arme le backstop wall-clock d'une execution et pose la base de sa mesure d'attente : APRES la
@@ -1978,16 +1982,63 @@ public class PolyglotEntityAI extends EntityAI {
 		loadToleranceNanos = 0;
 		final Context running = context;
 		final AtomicBoolean settled = new AtomicBoolean(false);
+		long startGc = PolyglotSandbox.isolateGcNanos(languageId);
+		Path schedstat = THREAD_SCHEDSTAT.get();
 		long startCpu = !externalIsolate && CPU_TIME_SUPPORTED ? THREAD_MX.getCurrentThreadCpuTime() : -1L;
-		long startRunQueue = runQueueNanos();
-		final AtomicLong fired = new AtomicLong();
-		ScheduledFuture<?> watchdog = PolyglotSandbox.scheduleDeadline(() -> {
-			if (settled.compareAndSet(false, true)) {
-				fired.set(System.nanoTime());
-				PolyglotSandbox.interruptAsync(running);
-			}
-		}, turnWallClockLimitMs);
-		return new Execution(settled, watchdog, System.nanoTime(), startCpu, startRunQueue, fired);
+		long startRunQueue = runQueueNanos(schedstat);
+		Execution execution = new Execution(settled, new AtomicReference<>(), System.nanoTime(), startCpu, startRunQueue, startGc,
+			Thread.currentThread().threadId(), schedstat, new AtomicLong(), new AtomicLong());
+		execution.watchdog().set(PolyglotSandbox.scheduleDeadline(() -> onDeadline(execution, running), turnWallClockLimitMs));
+		return execution;
+	}
+
+	/**
+	 * Echeance d'une execution, sur le thread du timer. Le temps que son thread a passe immobile pendant le GC de
+	 * l'isolate (cf {@link #gcWaitNanos}) n'est pas le sien : l'echeance est repoussee d'autant, d'une fois la
+	 * limite du tour au plus, et remesuree a la nouvelle echeance. Sinon le watchdog interrompt le tour.
+	 */
+	private void onDeadline(Execution execution, Context running) {
+		if (execution.settled().get()) {
+			return;
+		}
+		long extended = execution.extendedNanos().get();
+		long extension = Math.min(gcWaitNanos(execution, blockedNanos(execution)), turnWallClockLimitMs * 1_000_000L) - extended;
+		if (extension >= MIN_DEADLINE_EXTENSION_NANOS) {
+			execution.extendedNanos().set(extended + extension);
+			execution.watchdog().set(PolyglotSandbox.scheduleDeadline(() -> onDeadline(execution, running), (extension + 999_999) / 1_000_000));
+		} else if (execution.settled().compareAndSet(false, true)) {
+			execution.firedNanos().set(System.nanoTime());
+			PolyglotSandbox.interruptAsync(running);
+		}
+	}
+
+	/** Report d'echeance en dessous duquel le watchdog n'attend plus : le GC n'a presque rien pris depuis le dernier. */
+	private static final long MIN_DEADLINE_EXTENSION_NANOS = 1_000_000L;
+
+	/**
+	 * Temps que le thread de l'execution a passe immobile pendant le GC de l'isolate depuis son debut, en ns : le
+	 * temps de GC de l'isolate, au plus son temps {@code blocked} (cf {@link #blockedNanos}). Le GC de l'isolate
+	 * arrete tous ses threads ; celui qui le declenche le fait sur son temps CPU, qui reste compte. 0 sans mesure.
+	 */
+	private long gcWaitNanos(Execution execution, long blocked) {
+		long gc = execution.startGcNanos() < 0 ? -1L : PolyglotSandbox.isolateGcNanos(languageId);
+		return gc < 0 ? 0 : Math.max(0, Math.min(gc - execution.startGcNanos(), blocked));
+	}
+
+	/**
+	 * Temps bloque de l'execution depuis son debut, en ns : temps mur moins temps CPU de son thread et moins son
+	 * attente d'un CPU libre. Lisible du thread du watchdog. -1 sans mesure du temps CPU.
+	 */
+	private static long blockedNanos(Execution execution) {
+		if (execution.startCpuNanos() < 0) {
+			return -1L;
+		}
+		long blocked = System.nanoTime() - execution.startNanos() - (THREAD_MX.getThreadCpuTime(execution.threadId()) - execution.startCpuNanos());
+		long nowRunQueue = runQueueNanos(execution.schedstat());
+		if (nowRunQueue >= 0 && execution.startRunQueueNanos() >= 0) {
+			blocked -= nowRunQueue - execution.startRunQueueNanos();
+		}
+		return blocked;
 	}
 
 	/**
@@ -2001,7 +2052,7 @@ public class PolyglotEntityAI extends EntityAI {
 		boolean idleExhausted = cpu >= 0 && chargeIdleTime(execution, cpu);
 		long unexplained = unexplainedTime(cpu, ops);
 		boolean nativeExhausted = chargeUnexplainedTime(unexplained);
-		if (!winRace(execution.settled(), execution.watchdog())) {
+		if (!winRace(execution.settled(), execution.watchdog().get())) {
 			throw onWallClockTimeout(execution, unexplained);
 		}
 		if (idleExhausted || nativeExhausted) {
@@ -2243,11 +2294,9 @@ public class PolyglotEntityAI extends EntityAI {
 		if (idle <= IDLE_TURN_TOLERANCE_NANOS || idle * 2 <= wall) {
 			return false;
 		}
-		// Lu seulement ici, cas rare : retirer la preemption ne peut que baisser l'attente.
-		long nowRunQueue = runQueueNanos();
-		if (nowRunQueue >= 0 && execution.startRunQueueNanos() >= 0) {
-			idle -= nowRunQueue - execution.startRunQueueNanos();
-		}
+		// Lu seulement ici, cas rare : retirer la preemption et le GC de l'isolate ne peut que baisser l'attente.
+		long blocked = blockedNanos(execution);
+		idle = Math.min(idle, blocked - gcWaitNanos(execution, blocked));
 		if (idle <= IDLE_TURN_TOLERANCE_NANOS || idle * 2 <= wall) {
 			return false;
 		}
@@ -2263,13 +2312,28 @@ public class PolyglotEntityAI extends EntityAI {
 	 * Temps cumule du thread courant a attendre un CPU libre (pret mais preempte), en ns, ou -1 hors Linux.
 	 * Une rafale de combats sur le worker en ajoute des secondes a un tour qui ne fait que calculer.
 	 */
-	private static long runQueueNanos() {
+	private static long runQueueNanos(Path schedstat) {
+		if (schedstat == null) {
+			return -1L;
+		}
 		try {
-			return Long.parseLong(Files.readString(SCHEDSTAT).split(" ")[1]);
+			return Long.parseLong(Files.readString(schedstat).split(" ")[1]);
 		} catch (Exception e) {
 			return -1L;
 		}
 	}
+
+	/**
+	 * Statistiques d'ordonnancement du thread courant, sous un chemin lisible d'un autre thread (le watchdog), ou
+	 * null hors Linux. Resolu une fois par thread (un appel systeme).
+	 */
+	private static final ThreadLocal<Path> THREAD_SCHEDSTAT = ThreadLocal.withInitial(() -> {
+		try {
+			return SCHEDSTAT.getParent().toRealPath().resolve("schedstat");
+		} catch (Exception e) {
+			return null;
+		}
+	});
 
 	/**
 	 * Temps CPU de l'execution qui s'acheve que ses operations et ses tolerances ne payent pas, cf

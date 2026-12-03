@@ -1,5 +1,8 @@
 package com.leekwars.generator.polyglot;
 
+import java.lang.management.GarbageCollectorMXBean;
+import java.lang.management.ManagementFactory;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
@@ -84,6 +87,7 @@ public final class StatementCounter extends TruffleInstrument {
 	 * <li>execute("turn", budget, facteur, hote) : debut de tour, compte a zero ;</li>
 	 * <li>execute("host", hote) : operations faites par l'hote depuis le debut du tour ;</li>
 	 * <li>execute("exceeded") : vrai si le compte a depasse la limite (meme si le guest a attrape l'erreur) ;</li>
+	 * <li>execute("gc") : temps de GC de tout l'isolate depuis son demarrage, en ns (cf {@link #gcNanos}) ;</li>
 	 * <li>execute("attach", adresse, pid) : branche la cellule native de l'hote, avant le premier tour ; faux si refuse (cf {@link #attach}).</li>
 	 * </ul>
 	 * Le total du tour est hote + compte x facteur ; au-dela du budget, chaque operation comptee leve
@@ -162,7 +166,9 @@ public final class StatementCounter extends TruffleInstrument {
 				InteropLibrary interop = InteropLibrary.getUncached();
 				// Un argument non textuel : l'ancienne remise a zero execute(x), gardee pour les harnais
 				String command = interop.isString(args[0]) ? interop.asString(args[0]) : "reset";
-				if (command.equals("turn") && args.length == 4) {
+				if (command.equals("gc") && args.length == 1) { // en tete : lue toutes les 20 ms
+					return gcNanos();
+				} else if (command.equals("turn") && args.length == 4) {
 					cell[0] = 0L;
 					budget = interop.asLong(args[1]);
 					factor = interop.asDouble(args[2]);
@@ -187,6 +193,32 @@ public final class StatementCounter extends TruffleInstrument {
 			return cell[0];
 		}
 	}
+
+	/**
+	 * Temps passe par l'isolate en GC depuis son demarrage, en ns, a la milliseconde pres (commande "gc" du
+	 * compteur, pour l'hote seul). Ce sont les MXBean du processus ou tourne l'instrument : l'isolate pour un engine
+	 * qui en lance un (l'hote du generateur), la JVM entiere sinon. Son GC (Serial) arrete tous les threads de l'isolate : celui qui le declenche
+	 * le fait, les autres l'attendent, et l'hote ne voit que ces threads immobiles. Le guest n'a pas cette
+	 * mesure : elle depend de la charge du processus, pas du combat.
+	 */
+	@TruffleBoundary
+	static long gcNanos() {
+		List<GarbageCollectorMXBean> beans = gcBeans;
+		if (beans == null) {
+			beans = gcBeans = ManagementFactory.getGarbageCollectorMXBeans();
+		}
+		long millis = 0;
+		for (GarbageCollectorMXBean gc : beans) {
+			millis += Math.max(0, gc.getCollectionTime());
+		}
+		return millis * 1_000_000L;
+	}
+
+	/**
+	 * Collecteurs de l'isolate, lus une fois (la commande "gc" est appelee toutes les 20 ms) ; au premier appel et non
+	 * a l'initialisation de la classe, faite a la construction de l'image.
+	 */
+	private static volatile List<GarbageCollectorMXBean> gcBeans;
 
 	/** Operations de l'hote dans sa cellule native, cf CounterObject.attach. */
 	public static final int HOST_OFFSET = 0;

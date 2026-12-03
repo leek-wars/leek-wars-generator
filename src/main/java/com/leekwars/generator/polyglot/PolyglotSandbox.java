@@ -322,7 +322,7 @@ public class PolyglotSandbox implements AutoCloseable {
 	 * (par combat-langage) ; le worker reste a l'abri (process a part).</li>
 	 * </ul>
 	 */
-	private Engine engineFor(String languageId) {
+	private static Engine engineFor(String languageId) {
 		return ENGINES.computeIfAbsent(languageId, lang -> {
 			// L'image isolate combinee (js+python) embarque l'instrument pour TOUS ses langages ;
 			// si une image officielle (sans instrument) est revenue, l'echelle de replis ci-dessous
@@ -355,7 +355,7 @@ public class PolyglotSandbox implements AutoCloseable {
 		});
 	}
 
-	private Engine buildEngine(String languageId, boolean externalIsolate, boolean withCounter) {
+	private static Engine buildEngine(String languageId, boolean externalIsolate, boolean withCounter) {
 		Engine.Builder builder = Engine.newBuilder(languageId)
 				.sandbox(SandboxPolicy.ISOLATED)
 				.option("engine.MaxIsolateMemory", memoryOption(isolateMemory(languageId)))
@@ -420,6 +420,28 @@ public class PolyglotSandbox implements AutoCloseable {
 	 * travers lui, en lecture seule et uniquement sur les fichiers du joueur (aucun acces hote).
 	 */
 	public Context createContext(String languageId, PolyglotFileSystem fileSystem, long maxHeapBytes) {
+		Context.Builder builder = contextBuilder(languageId, maxHeapBytes, statementLimitOption);
+		if (fileSystem != null) {
+			// NB : PAS d'option python.PythonPath ici — elle est TRUSTED-only, la policy ISOLATED
+			// la rejette. Le montage /ai est ajoute a sys.path COTE GUEST par le garde de
+			// determinisme (PolyglotEntityAI.PY_DETERMINISM_GUARD), en FIN de path pour que la
+			// stdlib garde la priorite sur les fichiers du joueur.
+			builder.allowIO(IOAccess.newBuilder().fileSystem(fileSystem).build());
+			// NB : PAS d'option js.esm-bare-specifier-relative-lookup non plus (TRUSTED-only,
+			// rejetee par ISOLATED). Les specificateurs bare ('include.js' sans ./) sont ancres a
+			// la racine /ai par le loader ; le repli vers le dossier de l'ENTREE est fait par
+			// PolyglotFileSystem.probe (cas reel : ia-ts/test.js important son voisin).
+		} else {
+			builder.allowIO(IOAccess.NONE);
+		}
+
+		Context context = buildPastCollectedContextCleanup(builder::build, languageId);
+		contexts.add(context);
+		return context;
+	}
+
+	/** Contexte verrouille sur l'engine partage de ce langage, sans IO ni systeme de fichiers (cf {@link #createContext}). */
+	private static Context.Builder contextBuilder(String languageId, long maxHeapBytes, String statementLimitOption) {
 		Context.Builder builder = Context.newBuilder(languageId)
 				.engine(engineFor(languageId))
 				.sandbox(SandboxPolicy.ISOLATED)
@@ -451,23 +473,21 @@ public class PolyglotSandbox implements AutoCloseable {
 
 		// Horloges JS (Date, performance, Intl) arrondies a l'epoque : le moteur les fige toutes
 		if ("js".equals(languageId)) builder.option("js.timer-resolution", JS_FROZEN_TIMER_RESOLUTION);
-		if (fileSystem != null) {
-			// NB : PAS d'option python.PythonPath ici — elle est TRUSTED-only, la policy ISOLATED
-			// la rejette. Le montage /ai est ajoute a sys.path COTE GUEST par le garde de
-			// determinisme (PolyglotEntityAI.PY_DETERMINISM_GUARD), en FIN de path pour que la
-			// stdlib garde la priorite sur les fichiers du joueur.
-			builder.allowIO(IOAccess.newBuilder().fileSystem(fileSystem).build());
-			// NB : PAS d'option js.esm-bare-specifier-relative-lookup non plus (TRUSTED-only,
-			// rejetee par ISOLATED). Les specificateurs bare ('include.js' sans ./) sont ancres a
-			// la racine /ai par le loader ; le repli vers le dossier de l'ENTREE est fait par
-			// PolyglotFileSystem.probe (cas reel : ia-ts/test.js important son voisin).
-		} else {
-			builder.allowIO(IOAccess.NONE);
-		}
+		return builder;
+	}
 
-		Context context = buildPastCollectedContextCleanup(builder::build, languageId);
-		contexts.add(context);
-		return context;
+	/**
+	 * Temps passe par l'isolate de ce langage en GC depuis son demarrage, en ns (cf IsolateGcClock), ou -1 s'il
+	 * n'est pas connu (image anterieure a combined-16, isolate externe, premiere lecture en cours). Ne leve pas.
+	 */
+	public static long isolateGcNanos(String languageId) {
+		return EXTERNAL_ISOLATES.contains(languageId) ? -1L : IsolateGcClock.gcNanos(languageId);
+	}
+
+	/** Contexte reserve a la lecture du temps de GC de l'isolate (cf IsolateGcClock), hors de tout combat. */
+	static Context gcClockContext(String languageId) {
+		return buildPastCollectedContextCleanup(contextBuilder(languageId, DEFAULT_MAX_HEAP_MEMORY,
+			String.valueOf(DEFAULT_STATEMENT_LIMIT)).allowIO(IOAccess.NONE)::build, languageId);
 	}
 
 	/**
@@ -817,7 +837,7 @@ public class PolyglotSandbox implements AutoCloseable {
 		return watchdogWorkers;
 	}
 
-	private static ThreadFactory daemonFactory(String name) {
+	static ThreadFactory daemonFactory(String name) {
 		return r -> {
 			Thread t = new Thread(r, name);
 			t.setDaemon(true);
