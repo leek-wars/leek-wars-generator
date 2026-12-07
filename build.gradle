@@ -75,6 +75,52 @@ jar {
 		// que zipTree ne sait pas ouvrir (BUILD FAILED). Meme filtre que le fat jar worker/daemon.
 		configurations.runtimeClasspath.findAll { it.isDirectory() || it.name.endsWith('.jar') }.collect { it.isDirectory() ? it : zipTree(it) }
 	}
+	// META-INF/services : plusieurs jars (et les classes du projet) declarent les memes services ;
+	// dans un fat jar la JVM n'en lit qu'un exemplaire, et l'isolate (InternalResourceProvider) ou
+	// l'instrument de comptage (TruffleInstrumentProvider) disparaissaient : IA JS/Python
+	// injouables en `java -jar`. On ecarte tous les exemplaires et on pose une version fusionnee.
+	def mergedServicesDir = layout.buildDirectory.dir('merged-services').get().asFile
+	eachFile { details ->
+		if (details.relativePath.pathString.startsWith('META-INF/services/') && !details.file.path.startsWith(mergedServicesDir.path)) {
+			details.exclude()
+		}
+	}
+	from(mergedServicesDir)
+	doFirst {
+		def prefix = 'META-INF/services/'
+		def merged = new TreeMap<String, LinkedHashSet<String>>()
+		def add = { String name, String text ->
+			def set = merged.computeIfAbsent(name, { new LinkedHashSet<String>() })
+			text.eachLine { line ->
+				def t = line.trim()
+				if (t && !t.startsWith('#')) set.add(t)
+			}
+		}
+		def sources = sourceSets.main.output.files + configurations.runtimeClasspath.findAll { it.isDirectory() || it.name.endsWith('.jar') }
+		sources.each { f ->
+			if (f.isDirectory()) {
+				def dir = new File(f, prefix)
+				if (dir.isDirectory()) dir.eachFile { if (it.isFile()) add(it.name, it.getText('UTF-8')) }
+			} else if (f.isFile()) {
+				// ZipInputStream et pas zipTree : voit aussi les entrees en double d'un meme jar
+				def zis = new java.util.zip.ZipInputStream(new BufferedInputStream(new FileInputStream(f)))
+				try {
+					def entry
+					while ((entry = zis.nextEntry) != null) {
+						def n = entry.name
+						if (entry.directory || !n.startsWith(prefix) || n.indexOf('/', prefix.length()) >= 0) continue
+						add(n.substring(prefix.length()), new String(zis.readAllBytes(), 'UTF-8'))
+					}
+				} finally {
+					zis.close()
+				}
+			}
+		}
+		def dir = new File(mergedServicesDir, prefix)
+		mergedServicesDir.deleteDir()
+		dir.mkdirs()
+		merged.each { name, lines -> new File(dir, name).setText(lines.join('\n') + '\n', 'UTF-8') }
+	}
 }
 
 repositories {
