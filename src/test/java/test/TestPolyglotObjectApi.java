@@ -253,7 +253,8 @@ public class TestPolyglotObjectApi extends FightTestBase {
 			+ " and Color.BROWN == 10824234";
 		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
 			Assert.assertEquals(Boolean.TRUE, eval(sb, checks.replace(" and ", " && ").replace("==", "===") + " && typeof COLOR_BLACK === 'undefined';"));
-			Assert.assertEquals(Boolean.TRUE, evalPy(sb, checks + " and 'COLOR_BLACK' not in globals()"));
+			// Les noms publics du prélude Python vivent dans builtins : seul un NameError prouve l'absence.
+			Assert.assertEquals(Boolean.TRUE, evalPyBody(sb, "    try:\n        COLOR_BLACK\n        return False\n    except NameError:\n        return " + checks + "\n"));
 		}
 	}
 
