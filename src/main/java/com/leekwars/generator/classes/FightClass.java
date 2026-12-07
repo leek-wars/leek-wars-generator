@@ -636,15 +636,7 @@ public class FightClass {
 			pm = ai.getEntity().getMP();
 		int used_pm = 0;
 		if (pm > 0) {
-			ai.ops(leeks.size());
-			List<Cell> targets = new ArrayList<Cell>();
-			var seen = new BitSet();
-			for (int i = 0; i < leeks.size(); i++) {
-				var value = ai.integer(leeks.get(i));
-				var l = ai.getFight().getEntity(value);
-				if (l != null && !l.isDead())
-					EntityAI.addCellOnce(targets, seen, l.getCell());
-			}
+			List<Cell> targets = targetCells(ai, leeks, true);
 			if (targets.size() != 0) {
 				List<Cell> path = ai.getState().getMap().getAStarPath(ai.getEntity().getCell(), targets);
 				if (path != null) {
@@ -653,6 +645,28 @@ public class FightClass {
 			}
 		}
 		return chargeSearch(ai, searched, used_pm);
+	}
+
+	/**
+	 * Les cases d'un tableau d'entités (vivantes) ou de cases, sans doublon, facturé à sa taille :
+	 * la recherche parcourt la liste à chaque case explorée.
+	 */
+	private static List<Cell> targetCells(EntityAI ai, GenericArrayLeekValue values, boolean entities) throws LeekRunException {
+		ai.ops(values.size());
+		List<Cell> targets = new ArrayList<Cell>();
+		var seen = new BitSet();
+		for (int i = 0; i < values.size(); i++) {
+			var value = ai.integer(values.get(i));
+			Cell cell;
+			if (entities) {
+				var l = ai.getFight().getEntity(value);
+				cell = l != null && !l.isDead() ? l.getCell() : null;
+			} else {
+				cell = ai.getState().getMap().getCell(value);
+			}
+			EntityAI.addCellOnce(targets, seen, cell);
+		}
+		return targets;
 	}
 
 	public static long moveTowardCells(EntityAI ai, GenericArrayLeekValue cells) throws LeekRunException {
@@ -667,12 +681,7 @@ public class FightClass {
 			pm = ai.getEntity().getMP();
 		int used_pm = 0;
 		if (pm > 0) {
-			ai.ops(cells.size());
-			List<Cell> targets = new ArrayList<Cell>();
-			var seen = new BitSet();
-			for (int i = 0; i < cells.size(); i++) {
-				EntityAI.addCellOnce(targets, seen, ai.getState().getMap().getCell(ai.integer(cells.get(i))));
-			}
+			List<Cell> targets = targetCells(ai, cells, false);
 			if (targets.size() != 0) {
 				List<Cell> path = ai.getState().getMap().getAStarPath(ai.getEntity().getCell(), targets);
 				if (path != null) {
@@ -769,15 +778,7 @@ public class FightClass {
 			pm = ai.getEntity().getMP();
 		int used_pm = 0;
 		if (pm > 0) {
-			ai.ops(leeks.size());
-			List<Cell> targets = new ArrayList<Cell>();
-			var seen = new BitSet();
-			for (int i = 0; i < leeks.size(); i++) {
-				var value = ai.integer(leeks.get(i));
-				var l = ai.getFight().getEntity(value);
-				if (l != null && !l.isDead())
-					EntityAI.addCellOnce(targets, seen, l.getCell());
-			}
+			List<Cell> targets = targetCells(ai, leeks, true);
 			if (targets.size() != 0) {
 				List<Cell> path = ai.getState().getMap().getPathAway(ai.getEntity().getCell(), targets, pm);
 				if (path != null) {
@@ -800,12 +801,7 @@ public class FightClass {
 			pm = ai.getEntity().getMP();
 		int used_pm = 0;
 		if (pm > 0) {
-			ai.ops(leeks.size());
-			List<Cell> targets = new ArrayList<Cell>();
-			var seen = new BitSet();
-			for (int i = 0; i < leeks.size(); i++) {
-				EntityAI.addCellOnce(targets, seen, ai.getState().getMap().getCell(ai.integer(leeks.get(i))));
-			}
+			List<Cell> targets = targetCells(ai, leeks, false);
 			if (targets.size() != 0) {
 				List<Cell> path = ai.getState().getMap().getPathAway(ai.getEntity().getCell(), targets, pm);
 				if (path != null) {

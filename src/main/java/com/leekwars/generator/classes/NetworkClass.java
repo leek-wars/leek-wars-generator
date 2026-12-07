@@ -23,7 +23,11 @@ public class NetworkClass {
 		}
 		if (l.getAI() != null) {
 			var sender = ai.getEntity();
-			return ((EntityAI) l.getAI()).addMessage(new LeekMessage(sender.getFId(), type, LeekMessage.copy(ai, message)), l.getTeam() == sender.getTeam());
+			var receiver = (EntityAI) l.getAI();
+			boolean fromAlly = l.getTeam() == sender.getTeam();
+			// Boîte pleine : refusé avant de payer la copie
+			if (!receiver.hasRoomForMessage(fromAlly)) return false;
+			return receiver.addMessage(new LeekMessage(sender.getFId(), type, LeekMessage.copy(ai, message, true)), fromAlly);
 		}
 		return true;
 	}
@@ -34,9 +38,9 @@ public class NetworkClass {
 		for (var e : ai.getState().getTeamEntities(ai.getEntity().getTeam())) {
 			if (e.getFId() == ai.getEntity().getFId())
 				continue;
-			if (e.getAI() != null) {
-				if (leekMessage == null) leekMessage = new LeekMessage(ai.getEntity().getFId(), type, LeekMessage.copy(ai, message));
-				((EntityAI) e.getAI()).addMessage(leekMessage, true);
+			if (e.getAI() instanceof EntityAI receiver && receiver.hasRoomForMessage(true)) {
+				if (leekMessage == null) leekMessage = new LeekMessage(ai.getEntity().getFId(), type, LeekMessage.copy(ai, message, true));
+				receiver.addMessage(leekMessage, true);
 			}
 		}
 		return null;
