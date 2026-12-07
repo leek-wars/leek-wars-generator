@@ -119,6 +119,8 @@ jar {
 		// python-community, polyglot) sont a packaging POM, donc le runtimeClasspath contient des .pom
 		// que zipTree ne sait pas ouvrir (BUILD FAILED). Meme filtre que le fat jar worker/daemon.
 		configurations.runtimeClasspath.findAll { it.isDirectory() || it.name.endsWith('.jar') }.collect { it.isDirectory() ? it : zipTree(it) }
+	} {
+		exclude 'META-INF/services/**' // remplacés par la version fusionnée (mergeServices)
 	}
 	// META-INF/services : plusieurs jars (et les classes du projet) declarent les memes services ;
 	// dans un fat jar la JVM n'en lit qu'un exemplaire, et l'isolate (InternalResourceProvider) ou

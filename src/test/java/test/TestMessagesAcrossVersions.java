@@ -83,4 +83,18 @@ public class TestMessagesAcrossVersions extends FightTestBase {
 		Assert.assertEquals("1", receiver.getRegister("r"));
 		Assert.assertEquals("2", sender.getRegister("s"));
 	}
+
+	@Test
+	public void classInstanceReachesAnotherAI() throws Exception {
+		// L'instance d'une classe de l'expéditeur arrive chez un lecteur qui n'a pas cette classe
+		attachAI(sender, 4, "class Plan { x = 1 }\n"
+			+ "sendTo(getNearestEnemy(), 1, [new Plan()]);");
+		attachAI(receiver, 4, "for (var m in getMessages()) {\n"
+			+ "  var p = m[2][0];\n"
+			+ "  if (p != null && getRegister('r') == null) setRegister('r', '' + p.x);\n"
+			+ "}");
+		runFight();
+
+		Assert.assertEquals("1", receiver.getRegister("r"));
+	}
 }

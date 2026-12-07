@@ -74,7 +74,7 @@ public class EntityAI extends AI {
 			var m = ai.newArray();
 			m.push(ai, (long) mAuthor);
 			m.push(ai, (long) mType);
-			m.pushNoClone(ai, copy(ai, mMessage, false));
+			m.pushNoClone(ai, copy(ai, mMessage));
 			return m;
 		}
 
@@ -86,14 +86,15 @@ public class EntityAI extends AI {
 		 * refusent (« Array (V4+) » attendu). Un tableau LS1-3 devient un Array en LS4+, ou une
 		 * Map si ses clés ne sont pas 0, 1, 2… ; un Array ou une Map devient un tableau LS1-3.
 		 * Restent partagées : les clés de map, et les champs d'une instance de classe, copiée sur un
-		 * niveau à l'envoi seulement (son constructeur de copie est celui de l'IA qui l'a créée).
+		 * niveau par une IA qui a sa classe (son constructeur de copie est dans cette IA) et passée
+		 * telle quelle sinon.
 		 */
-		public static Object copy(EntityAI ai, Object value, boolean atSend) throws LeekRunException {
-			return copy(ai, value, atSend, new IdentityHashMap<>());
+		public static Object copy(EntityAI ai, Object value) throws LeekRunException {
+			return copy(ai, value, new IdentityHashMap<>());
 		}
 
 		/** `copies` garde les cycles et les références partagées à l'intérieur du message. */
-		private static Object copy(EntityAI ai, Object value, boolean atSend, IdentityHashMap<Object, Object> copies) throws LeekRunException {
+		private static Object copy(EntityAI ai, Object value, IdentityHashMap<Object, Object> copies) throws LeekRunException {
 			if (value == null || value instanceof Number || value instanceof Boolean || value instanceof String) {
 				return value;
 			}
@@ -105,18 +106,18 @@ public class EntityAI extends AI {
 				if (ai.getVersion() >= 4 && legacy.isAssociative()) {
 					var map = new MapLeekValue(ai);
 					copies.put(value, map);
-					for (var e : legacy) map.set(ai, e.getKey(), copy(ai, e.getValue(), atSend, copies));
+					for (var e : legacy) map.set(ai, e.getKey(), copy(ai, e.getValue(), copies));
 					return map;
 				}
 				if (ai.getVersion() >= 4) {
 					var array = new ArrayLeekValue(ai);
 					copies.put(value, array);
-					for (var e : legacy) array.pushNoClone(ai, copy(ai, e.getValue(), atSend, copies));
+					for (var e : legacy) array.pushNoClone(ai, copy(ai, e.getValue(), copies));
 					return array;
 				}
 				var result = new LegacyArrayLeekValue(ai);
 				copies.put(value, result);
-				for (var e : legacy) result.getOrCreate(ai, e.getKey()).set(copy(ai, e.getValue(), atSend, copies));
+				for (var e : legacy) result.getOrCreate(ai, e.getKey()).set(copy(ai, e.getValue(), copies));
 				return result;
 			}
 			if (value instanceof ArrayLeekValue array) {
@@ -124,12 +125,12 @@ public class EntityAI extends AI {
 				if (ai.getVersion() < 4) {
 					var legacy = new LegacyArrayLeekValue(ai);
 					copies.put(value, legacy);
-					for (var v : array) legacy.pushNoClone(ai, copy(ai, v, atSend, copies));
+					for (var v : array) legacy.pushNoClone(ai, copy(ai, v, copies));
 					return legacy;
 				}
 				var result = new ArrayLeekValue(ai);
 				copies.put(value, result);
-				for (var v : array) result.pushNoClone(ai, copy(ai, v, atSend, copies));
+				for (var v : array) result.pushNoClone(ai, copy(ai, v, copies));
 				return result;
 			}
 			if (value instanceof MapLeekValue map) {
@@ -138,29 +139,30 @@ public class EntityAI extends AI {
 					var legacy = new LegacyArrayLeekValue(ai);
 					copies.put(value, legacy);
 					// getOrCreate normalise la clé comme un tableau LS1-3 : null → 0, réel → entier
-					for (var e : map.entrySet()) legacy.getOrCreate(ai, e.getKey()).set(copy(ai, e.getValue(), atSend, copies));
+					for (var e : map.entrySet()) legacy.getOrCreate(ai, e.getKey()).set(copy(ai, e.getValue(), copies));
 					return legacy;
 				}
 				var result = new MapLeekValue(ai);
 				copies.put(value, result);
-				for (var e : map.entrySet()) result.set(ai, e.getKey(), copy(ai, e.getValue(), atSend, copies));
+				for (var e : map.entrySet()) result.set(ai, e.getKey(), copy(ai, e.getValue(), copies));
 				return result;
 			}
 			if (value instanceof SetLeekValue set) {
 				ai.ops(1 + set.size());
 				var result = new SetLeekValue(ai);
 				copies.put(value, result);
-				for (var v : set) result.setPut(ai, copy(ai, v, atSend, copies));
+				for (var v : set) result.setPut(ai, copy(ai, v, copies));
 				return result;
 			}
 			if (value instanceof ObjectLeekValue object) {
 				var result = new ObjectLeekValue(ai, object, 1);
 				copies.put(value, result);
-				for (var field : result.fields.values()) field.set(copy(ai, field.get(), atSend, copies));
+				for (var field : result.fields.values()) field.set(copy(ai, field.get(), copies));
 				return result;
 			}
 			if (value instanceof NativeObjectLeekValue instance) {
-				if (!atSend) return instance;
+				var owner = instance.getClass().getEnclosingClass();
+				if (owner == null || !owner.isInstance(ai.userClassOwner(instance.getClass()))) return instance;
 				var result = LeekOperations.clone(ai, instance);
 				copies.put(value, result);
 				return result;
@@ -520,16 +522,16 @@ public class EntityAI extends AI {
 		return (LeekLog) logs;
 	}
 
-	/**
-	 * Range un message reçu, s'il reste de la place : 200 messages d'alliés et 200 d'ennemis par
-	 * tour, comptés à part, pour qu'un adversaire qui inonde la boîte ne fasse pas tomber les
-	 * messages de l'équipe. Renvoie false si le message est refusé.
-	 */
 	/** Place pour un message de plus, d'un allié ou d'un ennemi. */
 	public boolean hasRoomForMessage(boolean fromAlly) {
 		return (fromAlly ? mAllyMessages : mEnemyMessages) < MAX_MESSAGES;
 	}
 
+	/**
+	 * Range un message reçu, s'il reste de la place : 200 messages d'alliés et 200 d'ennemis par
+	 * tour, comptés à part, pour qu'un adversaire qui inonde la boîte ne fasse pas tomber les
+	 * messages de l'équipe. Renvoie false si le message est refusé.
+	 */
 	public boolean addMessage(LeekMessage leekMessage, boolean fromAlly) {
 		if (!hasRoomForMessage(fromAlly)) {
 			return false;
