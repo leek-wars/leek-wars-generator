@@ -242,6 +242,21 @@ public class TestPolyglotObjectApi extends FightTestBase {
 		return evalPyBody(sb, "    return " + expr + "\n");
 	}
 
+	@Test
+	public void colorConstantsInJsAndPython() throws Exception {
+		// Toutes les COLOR_* du LeekScript, v5 comprises, rangées dans Color sans globale à plat.
+		initFightOnly();
+		String checks = "Color.RED == 16711680 and Color.GREEN == 65280 and Color.BLUE == 255"
+			+ " and Color.BLACK == 0 and Color.WHITE == 16777215 and Color.GRAY == 8421504"
+			+ " and Color.YELLOW == 16776960 and Color.CYAN == 65535 and Color.MAGENTA == 16711935"
+			+ " and Color.ORANGE == 16753920 and Color.PURPLE == 8388736 and Color.PINK == 16761035"
+			+ " and Color.BROWN == 10824234";
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			Assert.assertEquals(Boolean.TRUE, eval(sb, checks.replace(" and ", " && ").replace("==", "===") + " && typeof COLOR_BLACK === 'undefined';"));
+			Assert.assertEquals(Boolean.TRUE, evalPy(sb, checks + " and 'COLOR_BLACK' not in globals()"));
+		}
+	}
+
 	/**
 	 * #4540 : Debug.mark(Cell) plantait au combat avec « isinstance() arg 2 must be a type or tuple of
 	 * types ». Cause : le prelude de facturation (PY_CHARGE_GUARD) remplacait builtins.list par une
