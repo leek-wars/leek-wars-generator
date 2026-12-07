@@ -1,6 +1,7 @@
 package com.leekwars.generator.classes;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 
 import com.leekwars.generator.maps.Cell;
@@ -273,32 +274,30 @@ public class FieldClass {
 				cells.add(l.getCell());
 			return ai.getState().getMap().verifyLoS(s, e, null, cells);
 
-		} else if (ignore instanceof LegacyArrayLeekValue) {
+		} else if (ignore instanceof LegacyArrayLeekValue legacy) {
 
+			ai.ops(legacy.size());
 			List<Cell> cells = new ArrayList<Cell>();
-			if (ai.getEntity().getCell() != null)
-				cells.add(ai.getEntity().getCell());
-			for (var value : (LegacyArrayLeekValue) ignore) {
+			var seen = new BitSet();
+			EntityAI.addCellOnce(cells, seen, ai.getEntity().getCell());
+			for (var value : legacy) {
 				if (value.getValue() instanceof Number) {
 					var l = ai.getFight().getEntity(ai.integer(value.getValue()));
-					if (l != null && l.getCell() != null) {
-						cells.add(l.getCell());
-					}
+					if (l != null) EntityAI.addCellOnce(cells, seen, l.getCell());
 				}
 			}
 			return ai.getState().getMap().verifyLoS(s, e, null, cells);
 
-		} else if (ignore instanceof ArrayLeekValue) {
+		} else if (ignore instanceof ArrayLeekValue array) {
 
+			ai.ops(array.size());
 			List<Cell> cells = new ArrayList<Cell>();
-			if (ai.getEntity().getCell() != null)
-				cells.add(ai.getEntity().getCell());
-			for (var value : (ArrayLeekValue) ignore) {
+			var seen = new BitSet();
+			EntityAI.addCellOnce(cells, seen, ai.getEntity().getCell());
+			for (var value : array) {
 				if (value instanceof Number) {
 					var l = ai.getFight().getEntity(ai.integer(value));
-					if (l != null && l.getCell() != null) {
-						cells.add(l.getCell());
-					}
+					if (l != null) EntityAI.addCellOnce(cells, seen, l.getCell());
 				}
 			}
 			return ai.getState().getMap().verifyLoS(s, e, null, cells);

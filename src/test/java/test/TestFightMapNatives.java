@@ -272,6 +272,24 @@ public class TestFightMapNatives extends FightTestBase {
 	}
 
 	@Test
+	public void cellArraysAreBilledBySize() throws Exception {
+		// Un tableau de taille libre passé à une fonction de carte : facturé à sa taille, et ses
+		// doublons ne rallongent plus les recherches
+		attachAI(leek1, ""
+			+ "var me = getCell(); var e = getNearestEnemy(); var ec = getCell(e);"
+			+ "var big = []; for (var i = 0; i < 50000; i++) push(big, e);"
+			+ "var cells = []; for (var i = 0; i < 50000; i++) push(cells, ec);"
+			+ "var b1 = getOperations(); lineOfSight(me, ec, big); setRegister('los', '' + (getOperations() - b1));"
+			+ "var b2 = getOperations(); mark(cells); setRegister('mark', '' + (getOperations() - b2));"
+			+ "var b3 = getOperations(); moveTowardCells(cells); setRegister('toward', '' + (getOperations() - b3));");
+		attachAI(leek2, "");
+		runFight();
+		Assert.assertTrue(Integer.parseInt(leek1.getRegister("los")) >= 50000);
+		Assert.assertTrue(Integer.parseInt(leek1.getRegister("mark")) >= 50000);
+		Assert.assertTrue(Integer.parseInt(leek1.getRegister("toward")) >= 50000);
+	}
+
+	@Test
 	public void moveTowardAnObstacleBillsTheWholeSearch() throws Exception {
 		// Sans PM depense, l'appel se repetait a son prix fixe de 500 en parcourant toute la carte
 		attachAI(leek1, ""

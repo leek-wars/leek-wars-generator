@@ -13,7 +13,7 @@ import leekscript.runner.values.LegacyArrayLeekValue;
 
 public class NetworkClass {
 
-	public static boolean sendTo(EntityAI ai, long target, long type, Object message) {
+	public static boolean sendTo(EntityAI ai, long target, long type, Object message) throws LeekRunException {
 		if (target == ai.getEntity().getFId()) {
 			return false;
 		}
@@ -23,17 +23,21 @@ public class NetworkClass {
 		}
 		if (l.getAI() != null) {
 			var sender = ai.getEntity();
-			return ((EntityAI) l.getAI()).addMessage(new LeekMessage(sender.getFId(), type, message), l.getTeam() == sender.getTeam());
+			return ((EntityAI) l.getAI()).addMessage(new LeekMessage(sender.getFId(), type, LeekMessage.copy(ai, message)), l.getTeam() == sender.getTeam());
 		}
 		return true;
 	}
 
-	public static Object sendAll(EntityAI ai, long type, Object message) {
+	public static Object sendAll(EntityAI ai, long type, Object message) throws LeekRunException {
+		// Une seule copie pour toute l'équipe : chaque lecteur recopie à la lecture
+		LeekMessage leekMessage = null;
 		for (var e : ai.getState().getTeamEntities(ai.getEntity().getTeam())) {
 			if (e.getFId() == ai.getEntity().getFId())
 				continue;
-			if (e.getAI() != null)
-				((EntityAI) e.getAI()).addMessage(new LeekMessage(ai.getEntity().getFId(), type, message), true);
+			if (e.getAI() != null) {
+				if (leekMessage == null) leekMessage = new LeekMessage(ai.getEntity().getFId(), type, LeekMessage.copy(ai, message));
+				((EntityAI) e.getAI()).addMessage(leekMessage, true);
+			}
 		}
 		return null;
 	}

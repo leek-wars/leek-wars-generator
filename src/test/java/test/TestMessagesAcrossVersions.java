@@ -64,4 +64,23 @@ public class TestMessagesAcrossVersions extends FightTestBase {
 
 		Assert.assertTrue(result(), result().contains("2,2;2;3,1,2,3;"));
 	}
+
+	@Test
+	public void messagesAreDeepCopies() throws Exception {
+		// Un message est un instantané pris à l'envoi : l'expéditeur qui modifie ensuite ses
+		// structures ne change pas le message, et le lecteur qui modifie le sien ne change rien
+		// chez l'expéditeur
+		attachAI(sender, 4, "global plan = null;\n"
+			+ "if (plan == null) { plan = [[1]]; sendTo(getNearestEnemy(), 1, plan); plan[0][0] = 2; }\n"
+			+ "setRegister('s', '' + plan[0][0]);");
+		attachAI(receiver, 4, "for (var m in getMessages()) {\n"
+			+ "  var p = m[2];\n"
+			+ "  if (getRegister('r') == null) setRegister('r', '' + p[0][0]);\n"
+			+ "  p[0][0] = 99;\n"
+			+ "}");
+		runFight();
+
+		Assert.assertEquals("1", receiver.getRegister("r"));
+		Assert.assertEquals("2", sender.getRegister("s"));
+	}
 }

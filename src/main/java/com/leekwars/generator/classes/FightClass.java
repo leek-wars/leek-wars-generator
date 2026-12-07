@@ -1,6 +1,7 @@
 package com.leekwars.generator.classes;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 
 import com.leekwars.generator.attack.Attack;
@@ -635,12 +636,14 @@ public class FightClass {
 			pm = ai.getEntity().getMP();
 		int used_pm = 0;
 		if (pm > 0) {
+			ai.ops(leeks.size());
 			List<Cell> targets = new ArrayList<Cell>();
+			var seen = new BitSet();
 			for (int i = 0; i < leeks.size(); i++) {
 				var value = ai.integer(leeks.get(i));
 				var l = ai.getFight().getEntity(value);
 				if (l != null && !l.isDead())
-					targets.add(l.getCell());
+					EntityAI.addCellOnce(targets, seen, l.getCell());
 			}
 			if (targets.size() != 0) {
 				List<Cell> path = ai.getState().getMap().getAStarPath(ai.getEntity().getCell(), targets);
@@ -664,12 +667,11 @@ public class FightClass {
 			pm = ai.getEntity().getMP();
 		int used_pm = 0;
 		if (pm > 0) {
+			ai.ops(cells.size());
 			List<Cell> targets = new ArrayList<Cell>();
+			var seen = new BitSet();
 			for (int i = 0; i < cells.size(); i++) {
-				var value = ai.integer(cells.get(i));
-				Cell c = ai.getState().getMap().getCell(value);
-				if (c != null)
-					targets.add(c);
+				EntityAI.addCellOnce(targets, seen, ai.getState().getMap().getCell(ai.integer(cells.get(i))));
 			}
 			if (targets.size() != 0) {
 				List<Cell> path = ai.getState().getMap().getAStarPath(ai.getEntity().getCell(), targets);
@@ -767,12 +769,14 @@ public class FightClass {
 			pm = ai.getEntity().getMP();
 		int used_pm = 0;
 		if (pm > 0) {
+			ai.ops(leeks.size());
 			List<Cell> targets = new ArrayList<Cell>();
+			var seen = new BitSet();
 			for (int i = 0; i < leeks.size(); i++) {
 				var value = ai.integer(leeks.get(i));
 				var l = ai.getFight().getEntity(value);
 				if (l != null && !l.isDead())
-					targets.add(l.getCell());
+					EntityAI.addCellOnce(targets, seen, l.getCell());
 			}
 			if (targets.size() != 0) {
 				List<Cell> path = ai.getState().getMap().getPathAway(ai.getEntity().getCell(), targets, pm);
@@ -796,12 +800,11 @@ public class FightClass {
 			pm = ai.getEntity().getMP();
 		int used_pm = 0;
 		if (pm > 0) {
+			ai.ops(leeks.size());
 			List<Cell> targets = new ArrayList<Cell>();
+			var seen = new BitSet();
 			for (int i = 0; i < leeks.size(); i++) {
-				var value = ai.integer(leeks.get(i));
-				Cell c = ai.getState().getMap().getCell(value);
-				if (c != null)
-					targets.add(c);
+				EntityAI.addCellOnce(targets, seen, ai.getState().getMap().getCell(ai.integer(leeks.get(i))));
 			}
 			if (targets.size() != 0) {
 				List<Cell> path = ai.getState().getMap().getPathAway(ai.getEntity().getCell(), targets, pm);

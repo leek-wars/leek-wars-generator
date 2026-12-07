@@ -141,8 +141,9 @@ public class UtilClass {
 			if (ai.getState().getMap().getCell(id) == null)
 				return false;
 			cel = new int[] { ai.integer(cell) };
-		} else if (cell instanceof GenericArrayLeekValue) {
-			cel = new int[((GenericArrayLeekValue) cell).size()];
+		} else if (cell instanceof GenericArrayLeekValue array) {
+			ai.ops(array.size());
+			cel = new int[array.size()];
 			int i = 0;
 			var it = ai.iterator(cell);
 			while (it.hasNext()) {
@@ -154,6 +155,8 @@ public class UtilClass {
 			}
 			if (i == 0)
 				return false;
+			// Sans les cases invalides sautées : la fin du tableau marquerait la case 0
+			cel = java.util.Arrays.copyOf(cel, i);
 		} else
 			return false;
 
@@ -195,8 +198,9 @@ public class UtilClass {
 	}
 	public static boolean markText(EntityAI ai, Object cell, Object text, long color, long duration) throws LeekRunException {
 		// Pour une map, on affiche les textes de chaque cellule (map<cell, text>)
-		if (cell instanceof MapLeekValue) {
-			for (var entry : (MapLeekValue) cell) {
+		if (cell instanceof MapLeekValue map) {
+			ai.ops(map.size());
+			for (var entry : map) {
 				var cellText = ai.string(entry.getValue());
 				String finalText = cellText.substring(0, Math.min(cellText.length(), 10));
 				ai.getLogs().addCellText(new int[] { ai.integer(entry.getKey()) }, finalText, (int) color, (int) duration);
@@ -211,8 +215,9 @@ public class UtilClass {
 				return false;
 			}
 			cel = new int[] { ai.integer(cell) };
-		} else if (cell instanceof GenericArrayLeekValue) {
-			cel = new int[((GenericArrayLeekValue) cell).size()];
+		} else if (cell instanceof GenericArrayLeekValue array) {
+			ai.ops(array.size());
+			cel = new int[array.size()];
 			int i = 0;
 			var it = ai.iterator(cell);
 			while (it.hasNext()) {
@@ -224,6 +229,8 @@ public class UtilClass {
 			}
 			if (i == 0)
 				return false;
+			// Sans les cases invalides sautées : la fin du tableau marquerait la case 0
+			cel = java.util.Arrays.copyOf(cel, i);
 		} else {
 			return false;
 		}

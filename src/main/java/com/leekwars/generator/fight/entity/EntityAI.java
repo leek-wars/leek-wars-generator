@@ -2,6 +2,7 @@ package com.leekwars.generator.fight.entity;
 
 import java.io.FileNotFoundException;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.ConcurrentModificationException;
 import java.util.Date;
@@ -32,6 +33,8 @@ import leekscript.runner.LeekOperations;
 import leekscript.runner.LeekRunException;
 import leekscript.runner.Session;
 import leekscript.runner.values.ArrayLeekValue;
+import leekscript.runner.values.ObjectLeekValue;
+import leekscript.runner.values.SetLeekValue;
 import leekscript.runner.values.GenericArrayLeekValue;
 import leekscript.runner.values.LegacyArrayLeekValue;
 import leekscript.runner.values.MapLeekValue;
@@ -70,57 +73,91 @@ public class EntityAI extends AI {
 			var m = ai.newArray();
 			m.push(ai, (long) mAuthor);
 			m.push(ai, (long) mType);
-			m.pushNoClone(ai, isForeignArray(ai, mMessage)
-				? toReceiverArrays(ai, mMessage, new IdentityHashMap<>())
-				: LeekOperations.clone(ai, mMessage));
+			m.pushNoClone(ai, copy(ai, mMessage));
 			return m;
 		}
 
-		/** Tableau de l'autre famille que celle du destinataire (LS1-3 ou LS4+). */
-		private static boolean isForeignArray(EntityAI ai, Object value) {
-			return ai.getVersion() >= 4 ? value instanceof LegacyArrayLeekValue : value instanceof ArrayLeekValue || value instanceof MapLeekValue;
+		/**
+		 * Copie profonde d'un message, faite à l'envoi (un instantané, payé par l'expéditeur) puis
+		 * à chaque lecture (payée par le lecteur) : aucune structure n'est partagée entre deux IA.
+		 * L'expéditeur peut tourner dans une autre version de LeekScript que le lecteur : ses
+		 * tableaux sont convertis vers ceux de l'IA qui copie, sans quoi ses fonctions les
+		 * refusent (« Array (V4+) » attendu). Un tableau LS1-3 devient un Array en LS4+, ou une
+		 * Map si ses clés ne sont pas 0, 1, 2… ; un Array ou une Map devient un tableau LS1-3.
+		 * Les clés de map gardent leur valeur ; une instance de classe est copiée sur un niveau.
+		 */
+		public static Object copy(EntityAI ai, Object value) throws LeekRunException {
+			return copy(ai, value, new IdentityHashMap<>());
 		}
 
-		/**
-		 * L'expéditeur peut tourner dans une autre version de LeekScript que le destinataire :
-		 * les tableaux du message sont alors convertis vers ceux du destinataire, sans quoi ses
-		 * fonctions les refusent (« Array (V4+) » attendu). Un tableau LS1-3 devient un Array en
-		 * LS4+, ou une Map si ses clés ne sont pas 0, 1, 2… ; un Array ou une Map devient un
-		 * tableau LS1-3. Une valeur déjà dans la bonne famille est rendue telle quelle.
-		 * `converted` garde les cycles et les tableaux partagés.
-		 */
-		private static Object toReceiverArrays(EntityAI ai, Object value, IdentityHashMap<Object, Object> converted) throws LeekRunException {
-			if (!isForeignArray(ai, value)) {
+		/** `copies` garde les cycles et les références partagées à l'intérieur du message. */
+		private static Object copy(EntityAI ai, Object value, IdentityHashMap<Object, Object> copies) throws LeekRunException {
+			if (value == null || value instanceof Number || value instanceof Boolean || value instanceof String) {
 				return value;
 			}
-			var done = converted.get(value);
+			var done = copies.get(value);
 			if (done != null) return done;
 
 			if (value instanceof LegacyArrayLeekValue legacy) {
 				ai.ops(1 + legacy.size());
-				if (legacy.isAssociative()) {
+				if (ai.getVersion() >= 4 && legacy.isAssociative()) {
 					var map = new MapLeekValue(ai);
-					converted.put(value, map);
-					for (var e : legacy) map.set(ai, e.getKey(), toReceiverArrays(ai, e.getValue(), converted));
+					copies.put(value, map);
+					for (var e : legacy) map.set(ai, e.getKey(), copy(ai, e.getValue(), copies));
 					return map;
 				}
-				var array = new ArrayLeekValue(ai);
-				converted.put(value, array);
-				for (var e : legacy) array.pushNoClone(ai, toReceiverArrays(ai, e.getValue(), converted));
-				return array;
+				if (ai.getVersion() >= 4) {
+					var array = new ArrayLeekValue(ai);
+					copies.put(value, array);
+					for (var e : legacy) array.pushNoClone(ai, copy(ai, e.getValue(), copies));
+					return array;
+				}
+				var result = new LegacyArrayLeekValue(ai);
+				copies.put(value, result);
+				for (var e : legacy) result.getOrCreate(ai, e.getKey()).set(copy(ai, e.getValue(), copies));
+				return result;
 			}
-			var legacy = new LegacyArrayLeekValue(ai);
-			converted.put(value, legacy);
 			if (value instanceof ArrayLeekValue array) {
 				ai.ops(1 + array.size());
-				for (var v : array) legacy.pushNoClone(ai, toReceiverArrays(ai, v, converted));
-			} else {
-				var map = (MapLeekValue) value;
-				ai.ops(1 + map.size());
-				// getOrCreate normalise la clé comme un tableau LS1-3 : null → 0, réel → entier
-				for (var e : map.entrySet()) legacy.getOrCreate(ai, e.getKey()).set(toReceiverArrays(ai, e.getValue(), converted));
+				if (ai.getVersion() < 4) {
+					var legacy = new LegacyArrayLeekValue(ai);
+					copies.put(value, legacy);
+					for (var v : array) legacy.pushNoClone(ai, copy(ai, v, copies));
+					return legacy;
+				}
+				var result = new ArrayLeekValue(ai);
+				copies.put(value, result);
+				for (var v : array) result.pushNoClone(ai, copy(ai, v, copies));
+				return result;
 			}
-			return legacy;
+			if (value instanceof MapLeekValue map) {
+				ai.ops(1 + map.size());
+				if (ai.getVersion() < 4) {
+					var legacy = new LegacyArrayLeekValue(ai);
+					copies.put(value, legacy);
+					// getOrCreate normalise la clé comme un tableau LS1-3 : null → 0, réel → entier
+					for (var e : map.entrySet()) legacy.getOrCreate(ai, e.getKey()).set(copy(ai, e.getValue(), copies));
+					return legacy;
+				}
+				var result = new MapLeekValue(ai);
+				copies.put(value, result);
+				for (var e : map.entrySet()) result.set(ai, e.getKey(), copy(ai, e.getValue(), copies));
+				return result;
+			}
+			if (value instanceof SetLeekValue set) {
+				ai.ops(1 + set.size());
+				var result = new SetLeekValue(ai);
+				copies.put(value, result);
+				for (var v : set) result.setPut(ai, copy(ai, v, copies));
+				return result;
+			}
+			if (value instanceof ObjectLeekValue object) {
+				var result = new ObjectLeekValue(ai, object, 1);
+				copies.put(value, result);
+				for (var field : result.fields.values()) field.set(copy(ai, field.get(), copies));
+				return result;
+			}
+			return LeekOperations.clone(ai, value);
 		}
 	}
 
@@ -777,18 +814,27 @@ public class EntityAI extends AI {
 
 	public void putCells(List<Cell> ignore, GenericArrayLeekValue leeks_to_ignore) throws LeekRunException {
 		ops(leeks_to_ignore.size());
+		var seen = new BitSet();
+		for (var c : ignore) seen.set(c.getId());
 		if (leeks_to_ignore instanceof ArrayLeekValue) {
 			for (var value : (ArrayLeekValue) leeks_to_ignore) {
-				var l = getState().getMap().getCell(integer(value));
-				if (l == null) continue;
-				ignore.add(l);
+				addCellOnce(ignore, seen, getState().getMap().getCell(integer(value)));
 			}
 		} else {
 			for (var value : (LegacyArrayLeekValue) leeks_to_ignore) {
-				Cell l = getState().getMap().getCell(integer(value.getValue()));
-				if (l == null) continue;
-				ignore.add(l);
+				addCellOnce(ignore, seen, getState().getMap().getCell(integer(value.getValue())));
 			}
+		}
+	}
+
+	/**
+	 * Ajoute une case lue dans un tableau de l'IA, une seule fois : les recherches parcourent ces
+	 * listes à chaque case explorée, leur taille reste ainsi bornée par la carte.
+	 */
+	public static void addCellOnce(List<Cell> cells, BitSet seen, Cell cell) {
+		if (cell != null && !seen.get(cell.getId())) {
+			seen.set(cell.getId());
+			cells.add(cell);
 		}
 	}
 
