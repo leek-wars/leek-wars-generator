@@ -274,27 +274,15 @@ public class FieldClass {
 				cells.add(l.getCell());
 			return ai.getState().getMap().verifyLoS(s, e, null, cells);
 
-		} else if (ignore instanceof LegacyArrayLeekValue legacy) {
-
-			ai.ops(legacy.size());
-			List<Cell> cells = new ArrayList<Cell>();
-			var seen = new BitSet();
-			EntityAI.addCellOnce(cells, seen, ai.getEntity().getCell());
-			for (var value : legacy) {
-				if (value.getValue() instanceof Number) {
-					var l = ai.getFight().getEntity(ai.integer(value.getValue()));
-					if (l != null) EntityAI.addCellOnce(cells, seen, l.getCell());
-				}
-			}
-			return ai.getState().getMap().verifyLoS(s, e, null, cells);
-
-		} else if (ignore instanceof ArrayLeekValue array) {
+		} else if (ignore instanceof GenericArrayLeekValue array) {
 
 			ai.ops(array.size());
 			List<Cell> cells = new ArrayList<Cell>();
 			var seen = new BitSet();
 			EntityAI.addCellOnce(cells, seen, ai.getEntity().getCell());
-			for (var value : array) {
+			var it = ai.iterator(array);
+			while (it.hasNext()) {
+				var value = it.next().getValue();
 				if (value instanceof Number) {
 					var l = ai.getFight().getEntity(ai.integer(value));
 					if (l != null) EntityAI.addCellOnce(cells, seen, l.getCell());

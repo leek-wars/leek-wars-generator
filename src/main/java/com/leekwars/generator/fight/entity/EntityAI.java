@@ -90,6 +90,9 @@ public class EntityAI extends AI {
 		 * telle quelle sinon.
 		 */
 		public static Object copy(EntityAI ai, Object value) throws LeekRunException {
+			if (value == null || value instanceof Number || value instanceof Boolean || value instanceof String) {
+				return value;
+			}
 			return copy(ai, value, new IdentityHashMap<>());
 		}
 

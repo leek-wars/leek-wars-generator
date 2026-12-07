@@ -56,7 +56,10 @@ tasks.register('pythonLeakTest', Test) {
 	}
 }
 
-def serviceSources = { sourceSets.main.output.files + configurations.runtimeClasspath.findAll { it.isDirectory() || it.name.endsWith('.jar') } }
+// Dépendances embarquées dans le fat jar : dossiers de classes et .jar (les deps GraalVM polyglot sont a
+// packaging POM, le runtimeClasspath contient des .pom que zipTree ne sait pas ouvrir)
+def fatJarDeps = { configurations.runtimeClasspath.findAll { it.isDirectory() || it.name.endsWith('.jar') } }
+def serviceSources = { sourceSets.main.output.files + fatJarDeps() }
 
 // Fusion des META-INF/services de toutes les sources du fat jar (cf jar ci-dessous)
 def mergeServices = tasks.register('mergeServices') {
@@ -115,12 +118,10 @@ jar {
 		           "Multi-Release": "true"
 	}
 	from {
-		// Ne bundler que les dossiers de classes et les .jar : les deps GraalVM polyglot (js-community,
-		// python-community, polyglot) sont a packaging POM, donc le runtimeClasspath contient des .pom
-		// que zipTree ne sait pas ouvrir (BUILD FAILED). Meme filtre que le fat jar worker/daemon.
-		configurations.runtimeClasspath.findAll { it.isDirectory() || it.name.endsWith('.jar') }.collect { it.isDirectory() ? it : zipTree(it) }
+		fatJarDeps().collect { it.isDirectory() ? it : zipTree(it) }
 	} {
-		exclude 'META-INF/services/**' // remplacés par la version fusionnée (mergeServices)
+		// Écartés ici plutôt que par le eachFile ci-dessous : pas d'extraction d'entrée de zip
+		exclude 'META-INF/services/**'
 	}
 	// META-INF/services : plusieurs jars (et les classes du projet) declarent les memes services ;
 	// dans un fat jar la JVM n'en lit qu'un exemplaire, et l'isolate (InternalResourceProvider) ou

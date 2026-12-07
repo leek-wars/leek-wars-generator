@@ -142,27 +142,32 @@ public class UtilClass {
 				return false;
 			cel = new int[] { ai.integer(cell) };
 		} else if (cell instanceof GenericArrayLeekValue array) {
-			ai.ops(array.size());
-			cel = new int[array.size()];
-			int i = 0;
-			var it = ai.iterator(cell);
-			while (it.hasNext()) {
-				var value = it.next().getValue();
-				if (ai.getState().getMap().getCell(ai.integer(value)) == null)
-					continue;
-				cel[i] = ai.integer(value);
-				i++;
-			}
-			if (i == 0)
+			cel = validCells(ai, array);
+			if (cel == null)
 				return false;
-			// Sans les cases invalides sautées : la fin du tableau marquerait la case 0
-			cel = java.util.Arrays.copyOf(cel, i);
 		} else
 			return false;
 
 		ai.getLogs().addCell(cel, (int) color, (int) duration);
 
 		return true;
+	}
+
+	/** Les cases existantes d'un tableau de l'IA, facturé à sa taille ; null s'il n'y en a aucune. */
+	private static int[] validCells(EntityAI ai, GenericArrayLeekValue array) throws LeekRunException {
+		ai.ops(array.size());
+		int[] cells = new int[array.size()];
+		int i = 0;
+		var it = ai.iterator(array);
+		while (it.hasNext()) {
+			var value = it.next().getValue();
+			if (ai.getState().getMap().getCell(ai.integer(value)) == null)
+				continue;
+			cells[i++] = ai.integer(value);
+		}
+		if (i == 0) return null;
+		// Sans les cases invalides sautées : la fin du tableau marquerait la case 0
+		return i < cells.length ? java.util.Arrays.copyOf(cells, i) : cells;
 	}
 
 	public static Object clearMarks(EntityAI ai) throws LeekRunException {
@@ -216,21 +221,9 @@ public class UtilClass {
 			}
 			cel = new int[] { ai.integer(cell) };
 		} else if (cell instanceof GenericArrayLeekValue array) {
-			ai.ops(array.size());
-			cel = new int[array.size()];
-			int i = 0;
-			var it = ai.iterator(cell);
-			while (it.hasNext()) {
-				var value = it.next().getValue();
-				if (ai.getState().getMap().getCell(ai.integer(value)) == null)
-					continue;
-				cel[i] = ai.integer(value);
-				i++;
-			}
-			if (i == 0)
+			cel = validCells(ai, array);
+			if (cel == null)
 				return false;
-			// Sans les cases invalides sautées : la fin du tableau marquerait la case 0
-			cel = java.util.Arrays.copyOf(cel, i);
 		} else {
 			return false;
 		}
