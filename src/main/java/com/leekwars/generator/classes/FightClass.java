@@ -362,9 +362,9 @@ public class FightClass {
 
 	public static Long getNextPlayer(EntityAI ai, Object value) {
 		if (value == null)
-			return fidOrMinusOne(ai.getFight().getOrder().getNextPlayer());
-		if (value instanceof Number) {
-			var entity = ai.getFight().getEntity(((Number) value).longValue());
+			return getNextPlayer(ai);
+		if (value instanceof Number n) {
+			var entity = ai.getFight().getEntity(n.longValue());
 			if (entity != null) {
 				var next = ai.getFight().getOrder().getNextPlayer(entity);
 				if (next != null) return (long) next.getFId();
@@ -379,9 +379,9 @@ public class FightClass {
 
 	public static Long getPreviousPlayer(EntityAI ai, Object value) {
 		if (value == null)
-			return fidOrMinusOne(ai.getFight().getOrder().getPreviousPlayer());
-		if (value instanceof Number) {
-			var entity = ai.getFight().getEntity(((Number) value).longValue());
+			return getPreviousPlayer(ai);
+		if (value instanceof Number n) {
+			var entity = ai.getFight().getEntity(n.longValue());
 			if (entity != null) {
 				var prev = ai.getFight().getOrder().getPreviousPlayer(entity);
 				if (prev != null) return (long) prev.getFId();

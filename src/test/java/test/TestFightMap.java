@@ -77,7 +77,7 @@ public class TestFightMap {
 		right.setWalkable(true);
 		Assert.assertSame(left, map.firstAvailableCell(1));
 		Assert.assertSame(right, map.firstAvailableCell(4));
-		Assert.assertSame(left, map.firstAvailableCell(null));
+		Assert.assertSame(left, map.firstAvailableCell(0));
 		var drawn = map.getRandomCell(state);
 		Assert.assertTrue(drawn == null || drawn == left || drawn == right);
 		drawn = map.getRandomCell(state, 4);
@@ -87,7 +87,7 @@ public class TestFightMap {
 		Assert.assertNull(map.getRandomCell(state, 1));
 		map.setEntity(new Leek(2, "B"), right);
 		Assert.assertNull(map.getRandomCell(state));
-		Assert.assertNull(map.firstAvailableCell(null));
+		Assert.assertNull(map.firstAvailableCell(0));
 	}
 
 	/** La hauteur du rapport de combat est celle de la carte, pas sa largeur. */

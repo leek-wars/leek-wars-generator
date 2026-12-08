@@ -180,7 +180,7 @@ public class Map {
 					for (Entity l : teams.get(t).getEntities()) {
 
 						Cell c;
-						Integer part = null;
+						int part = 0;
 						if (state.getType() == State.TYPE_BATTLE_ROYALE) { // BR : random
 
 							c = map.getRandomCell(state);
@@ -514,31 +514,34 @@ public class Map {
 		for (int nb = 0; nb <= 65; nb++) {
 			int y = state.getRandom().getInt(0, height - 1);
 			int x = state.getRandom().getInt(0, width / 4);
-			var cell = getCell(y * (width * 2 - 1) + (part - 1) * width / 4 + x);
+			var cell = getCell(partCellId(part, x, y));
 			if (cell != null && cell.available(this)) return cell;
 		}
 		return null;
 	}
 
-	/**
-	 * Première case libre de la carte, sans tirage : dans la bande `part` de getRandomCell si
-	 * possible (null : toute la carte). Null si la carte n'en a plus aucune.
-	 */
-	public Cell firstAvailableCell(Integer part) {
-		Cell any = null;
-		for (var cell : cells) {
-			if (!cell.available(this)) continue;
-			if (part == null || inPart(cell.getId(), part)) return cell;
-			if (any == null) any = cell;
-		}
-		return any;
+	/** Case (x, y) de la bande `part` (1 à 4) : x de 0 à width / 4, y de 0 à height - 1. */
+	private int partCellId(int part, int x, int y) {
+		return y * (width * 2 - 1) + (part - 1) * width / 4 + x;
 	}
 
-	/** La case `id` est-elle une de celles que getRandomCell(state, part) peut tirer. */
-	private boolean inPart(int id, int part) {
-		int row = width * 2 - 1;
-		int x = id % row - (part - 1) * width / 4;
-		return id / row <= height - 1 && x >= 0 && x <= width / 4;
+	/**
+	 * Première case libre de la carte, sans tirage : dans la bande `part` de getRandomCell si
+	 * possible (0 : toute la carte). Null si la carte n'en a plus aucune.
+	 */
+	public Cell firstAvailableCell(int part) {
+		if (part > 0) {
+			for (int y = 0; y < height; y++) {
+				for (int x = 0; x <= width / 4; x++) {
+					var cell = getCell(partCellId(part, x, y));
+					if (cell != null && cell.available(this)) return cell;
+				}
+			}
+		}
+		for (var cell : cells) {
+			if (cell.available(this)) return cell;
+		}
+		return null;
 	}
 
 	public Cell getCellEqualDistance(State state) {

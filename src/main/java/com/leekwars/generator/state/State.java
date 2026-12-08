@@ -669,7 +669,7 @@ public class State {
 	}
 
 	public Entity getEntity(int id) {
-		return id >= 0 && id < entitiesById.length ? entitiesById[id] : null;
+		return getEntity((long) id);
 	}
 
 	/** Un id hors des entiers 32 bits ne désigne aucune entité (pas l'id tronqué). */
