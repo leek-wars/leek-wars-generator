@@ -1215,7 +1215,7 @@ public class State {
 			return Attack.USE_NOT_ENOUGH_TP;
 		}
 
-		if (maxUsesReached(launcher, weapon.getId(), weapon.getAttack())) {
+		if (maxUsesReached(launcher, weapon)) {
 			return Attack.USE_MAX_USES;
 		}
 
@@ -1242,8 +1242,9 @@ public class State {
 	}
 
 	/** Nombre d'utilisations par tour de l'objet atteint (max_uses -1 = illimité). */
-	private static boolean maxUsesReached(Entity entity, int item, Attack attack) {
-		return attack.getMaxUses() != -1 && entity.getItemUses(item) >= attack.getMaxUses();
+	private static boolean maxUsesReached(Entity entity, Item item) {
+		long maxUses = item.getAttack().getMaxUses();
+		return maxUses != -1 && entity.getItemUses(item.getId()) >= maxUses;
 	}
 
 	public int useChip(int caster, int targetCell, Chip template) {
@@ -1262,7 +1263,7 @@ public class State {
 		if (hasCooldown(caster, template)) {
 			return Attack.USE_INVALID_COOLDOWN;
 		}
-		if (maxUsesReached(caster, template.getId(), template.getAttack())) {
+		if (maxUsesReached(caster, template)) {
 			return Attack.USE_MAX_USES;
 		}
 		if (!target.isWalkable() || !map.canUseAttack(caster.getCell(), target, template.getAttack())) {
@@ -1451,7 +1452,7 @@ public class State {
 		if (hasCooldown(caster, template)) {
 			return Attack.USE_INVALID_COOLDOWN;
 		}
-		if (maxUsesReached(caster, template.getId(), template.getAttack())) {
+		if (maxUsesReached(caster, template)) {
 			return Attack.USE_MAX_USES;
 		}
 		if (!map.canUseAttack(caster.getCell(), target, template.getAttack())) {
@@ -1527,7 +1528,7 @@ public class State {
 		if (hasCooldown(caster, template)) {
 			return Attack.USE_INVALID_COOLDOWN;
 		}
-		if (maxUsesReached(caster, template.getId(), template.getAttack())) {
+		if (maxUsesReached(caster, template)) {
 			return Attack.USE_MAX_USES;
 		}
 		EffectParameters params = template.getAttack().getEffectParametersByType(Effect.TYPE_RESURRECT);
