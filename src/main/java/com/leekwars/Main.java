@@ -1,6 +1,5 @@
 package com.leekwars;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,8 +30,6 @@ import leekscript.compiler.resolver.NativeFileSystem;
  * l'IA a des erreurs ou si le combat n'a pas pu se jouer, 2 si la commande est mal formée.
  */
 public class Main {
-
-	private static final String TAG = Main.class.getSimpleName();
 
 	private static final String USAGE = """
 		Usage:
@@ -153,11 +150,6 @@ public class Main {
 		return root != null ? root : Path.of("").toAbsolutePath().normalize();
 	}
 
-	/** Chemin de `file` depuis `root`, avec des `/` (comme un chemin d'include). */
-	static String relative(Path root, Path file) {
-		return root.relativize(file).toString().replace(File.separatorChar, '/');
-	}
-
 	private static int analyze(Generator generator, List<String> files, String explicitRoot) {
 		var paths = files.stream().map(f -> Path.of(f).toAbsolutePath().normalize()).toList();
 		var root = rootFor(paths, explicitRoot);
@@ -173,7 +165,7 @@ public class Main {
 			for (var path : paths) {
 				AIFile ai;
 				try {
-					ai = LeekScript.getFileSystem().getRoot().resolve(relative(root, path));
+					ai = LeekScript.getFileSystem().getRoot().resolve(NativeFileSystem.relativePath(root, path));
 				} catch (IOException e) {
 					System.err.println("File not found: " + path);
 					ok = false;
@@ -261,8 +253,8 @@ public class Main {
 		LeekScript.setFileSystem(new NativeFileSystem(root.toString(), 0));
 		for (int i = 0; i < entities.size(); i++) {
 			var entity = entities.get(i);
-			if (entity.ai_path != null) entity.ai_path = relative(root, paths.get(i));
-			else entity.ai = relative(root, paths.get(i));
+			if (entity.ai_path != null) entity.ai_path = NativeFileSystem.relativePath(root, paths.get(i));
+			else entity.ai = NativeFileSystem.relativePath(root, paths.get(i));
 		}
 
 		Outcome outcome = generator.runScenario(scenario, null, new MemoryRegisterManager(), new LocalTrophyManager());
