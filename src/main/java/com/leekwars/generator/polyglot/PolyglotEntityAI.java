@@ -942,7 +942,8 @@ public class PolyglotEntityAI extends EntityAI {
 			if (ns != null && !ns.isNull()) {
 				jsModuleNamespace = ns;
 			}
-			sweepInternalNames(); // __lw_module, __lw_loadError : lus, plus rien a faire au joueur
+			// Lus : retires du scope, par leur nom (le code du module a deja tourne, ses propres globales restent)
+			evalPrelude("module-hide", "delete globalThis.__lw_loadError; delete globalThis.__lw_module;");
 			return null; // un module ne renvoie pas de valeur (turn() resolue via global ou namespace)
 		}
 		return context.eval(languageId, flatSource(source)); // JS script / Python : eval direct

@@ -675,10 +675,12 @@ public class TestPolyglotMultiFile extends FightTestBase {
 
 	@Test
 	public void jsModuleLeavesNoInternalNames() throws Exception {
-		// Le chargement d'un module ES passe par des globales (__lw_module, __lw_loadError) : retirees ensuite.
+		// Le chargement d'un module ES passe par des globales (__lw_module, __lw_loadError) : retirees ensuite,
+		// sans toucher aux globales que le module du joueur a posees.
 		initFightOnly();
 		Map<String, String> files = new HashMap<>();
-		files.put("ia/main.js", "// " + System.nanoTime() + "\nexport function turn() {"
+		// Une globale du joueur qui contient _lw, posee au chargement du module, reste a lui
+		files.put("ia/main.js", "// " + System.nanoTime() + "\nglobalThis.cache_lw = 1;\nexport function turn() {"
 			+ " return Object.getOwnPropertyNames(globalThis).filter(function(n){return n.indexOf('_lw')>=0;}).sort().join(','); }\n");
 		leek1.setLogs(new LeekLog(farmerLog, leek1));
 		leek1.setFight(fight);
@@ -688,7 +690,7 @@ public class TestPolyglotMultiFile extends FightTestBase {
 			LeekScript.setFileSystem(new MemFileSystem(1, files));
 			AIFile entry = new AIFile("ia/main.js", files.get("ia/main.js"), 1L, 4, 1, false);
 			EntityAI ai = PolyglotEntityAI.build(generator, entry, leek1, "js");
-			Assert.assertEquals("__lw_counter", ai.runIA());
+			Assert.assertEquals("__lw_counter,cache_lw", ai.runIA());
 		} finally {
 			LeekScript.setFileSystem(prev);
 			fight.closePolyglotSandbox();
