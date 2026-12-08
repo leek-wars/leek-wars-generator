@@ -119,7 +119,8 @@ public class ChipClass {
 	public static boolean canUseChipOnCell(EntityAI ai, long chip_id, long cell_id) throws LeekRunException {
 		Cell target = ai.getState().getMap().getCell((int) cell_id);
 		Chip template = ai.getEntity().getChip((int) chip_id);
-		if (target != null && template != null && ai.getEntity().getCell() != null) {
+		// Mêmes conditions de position que useChip : une case obstacle n'est jamais visable.
+		if (target != null && template != null && ai.getEntity().getCell() != null && target.isWalkable()) {
 			return ai.getState().getMap().canUseAttack(ai.getEntity().getCell(), target, template.getAttack());
 		}
 		return false;

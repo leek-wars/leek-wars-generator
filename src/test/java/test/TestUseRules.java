@@ -9,6 +9,7 @@ import com.leekwars.generator.attack.Attack;
 import com.leekwars.generator.attack.DamageType;
 import com.leekwars.generator.chips.Chip;
 import com.leekwars.generator.chips.Chips;
+import com.leekwars.generator.classes.ChipClass;
 import com.leekwars.generator.classes.WeaponClass;
 import com.leekwars.generator.fight.entity.EntityAI;
 import com.leekwars.generator.leek.Leek;
@@ -20,7 +21,7 @@ import com.leekwars.generator.weapons.Weapons;
 
 /**
  * Règles communes aux lancers : max_uses compté pour les puces d'invocation et de
- * résurrection comme pour les autres puces, et pas d'arme sur une case obstacle.
+ * résurrection comme pour les autres puces, et pas d'arme ni de puce sur une case obstacle.
  */
 public class TestUseRules extends FightTestBase {
 
@@ -113,5 +114,33 @@ public class TestUseRules extends FightTestBase {
 		Assert.assertFalse(WeaponClass.canUseWeaponOnCell(ai, (long) firework.getId(), (long) cell.getId()));
 		Assert.assertEquals(Attack.USE_INVALID_POSITION, state.useWeapon(caster, cell));
 		Assert.assertEquals(firework.getCost() * 2, caster.getTP());
+	}
+
+	/** Une puce sans ligne de vue ne vise pas un obstacle, et canUseChipOnCell le dit comme useChip. */
+	@Test
+	public void chipWithoutLineOfSightCannotTargetAnObstacle() throws Exception {
+		Chip chip = null;
+		for (FightConstants c : FightConstants.values()) {
+			if (!c.name().startsWith("CHIP_")) continue;
+			Chip candidate = Chips.getChip(c.getIntValue());
+			if (candidate != null && !candidate.getAttack().needLos() && candidate.getAttack().getMaxRange() > 1) {
+				chip = candidate;
+				break;
+			}
+		}
+		Assert.assertNotNull("aucune puce sans ligne de vue", chip);
+		caster.addChip(chip);
+		caster.setTP(chip.getCost() * 2);
+		caster.refillTP();
+		caster.setLogs(new LeekLog(farmerLog, caster));
+		var ai = EntityAI.build(generator, null, caster);
+		ai.setFight(fight);
+
+		Cell cell = freeCellInRange(chip.getAttack());
+		Assert.assertTrue(ChipClass.canUseChipOnCell(ai, (long) chip.getId(), (long) cell.getId()));
+		cell.setWalkable(false);
+		Assert.assertFalse(ChipClass.canUseChipOnCell(ai, (long) chip.getId(), (long) cell.getId()));
+		Assert.assertEquals(Attack.USE_INVALID_POSITION, state.useChip(caster, cell, chip));
+		Assert.assertEquals(chip.getCost() * 2, caster.getTP());
 	}
 }
