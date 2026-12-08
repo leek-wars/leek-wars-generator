@@ -24,8 +24,8 @@ import leekscript.compiler.resolver.NativeFileSystem;
  */
 public class TestQuantumDuel extends FightTestBase {
 
-	private static final String JS_DIR = "/home/pierre/dev/leek-wars/ia-js";
-	private static final String PY_DIR = "/home/pierre/dev/leek-wars/ia-py";
+	private static final String JS_DIR = LocalDirs.get("LEEK_AI_JS_ROOT");
+	private static final String PY_DIR = LocalDirs.get("LEEK_AI_PY_ROOT");
 
 	private Leek jsLeek;
 	private Leek pyLeek;
@@ -110,8 +110,8 @@ public class TestQuantumDuel extends FightTestBase {
 	@Test
 	public void jsVsPython() throws Exception {
 		// IA Quantum locale (repos ia-js/ia-py, non publics) : test machine de dev seulement.
-		org.junit.Assume.assumeTrue("repos ia-js/ia-py absents, test saute (CI)",
-			Files.isDirectory(Path.of(JS_DIR)) && Files.isDirectory(Path.of(PY_DIR)));
+		LocalDirs.assume("LEEK_AI_JS_ROOT", JS_DIR);
+		LocalDirs.assume("LEEK_AI_PY_ROOT", PY_DIR);
 		new com.leekwars.generator.Generator();
 		equipEverything(jsLeek);
 		equipEverything(pyLeek);

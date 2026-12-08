@@ -19,11 +19,11 @@ import leekscript.runner.LeekFunctions;
  * Usage: gradle test --tests "test.TestBenchAnalyze"
  *   ou:  java -classpath ... test.TestBenchAnalyze [iterations] [warmup]
  *
- * Variable d'env LEEK_AI_ROOT optionnelle pour override le chemin.
+ * Dossier de l'IA : variable d'env LEEK_AI_ROOT (test sauté sans elle).
  */
 public class TestBenchAnalyze {
 
-	private static final String DEFAULT_ROOT = "/home/pierre/dev/leek-wars/server/filesystem/1/ia";
+	private static final String ROOT = LocalDirs.get("LEEK_AI_ROOT");
 	private static final String ENTRYPOINT = "Quantum";
 	// BENCH_RESET_INCLUDES=0 mime la prod réelle (édition de l'entrypoint sans
 	// toucher aux 124 inclus) → seul Quantum.leek se fait re-lex à chaque itération.
@@ -31,23 +31,18 @@ public class TestBenchAnalyze {
 	private static boolean RESET_INCLUDES = !"0".equals(System.getenv().getOrDefault("BENCH_RESET_INCLUDES", "1"));
 
 	public static void main(String[] args) throws Exception {
+		if (ROOT == null) throw new IllegalStateException("LEEK_AI_ROOT absent");
 		int warmup = args.length > 1 ? Integer.parseInt(args[1]) : 5;
 		int iterations = args.length > 0 ? Integer.parseInt(args[0]) : 30;
-		String root = System.getenv().getOrDefault("LEEK_AI_ROOT", DEFAULT_ROOT);
-		run(root, ENTRYPOINT, warmup, iterations);
+		run(ROOT, ENTRYPOINT, warmup, iterations);
 	}
 
 	@Test
 	public void benchmark() throws Exception {
-		String root = System.getenv().getOrDefault("LEEK_AI_ROOT", DEFAULT_ROOT);
-		// Benchmark dev-only : il mesure l'analyse sur un dossier d'IA local (LEEK_AI_ROOT)
-		// qui n'existe pas en CI. On le skip proprement (test ignoré, pas en échec) quand le
-		// root est absent ; lancer avec LEEK_AI_ROOT pointant sur un dossier d'IA pour mesurer.
-		org.junit.Assume.assumeTrue("LEEK_AI_ROOT absent (" + root + "), benchmark ignoré hors dev",
-			new java.io.File(root).isDirectory());
+		LocalDirs.assume("LEEK_AI_ROOT", ROOT);
 		int iterations = Integer.parseInt(System.getenv().getOrDefault("BENCH_ITERATIONS", "30"));
 		int warmup = Integer.parseInt(System.getenv().getOrDefault("BENCH_WARMUP", "5"));
-		run(root, ENTRYPOINT, warmup, iterations);
+		run(ROOT, ENTRYPOINT, warmup, iterations);
 	}
 
 	private static void registerGameNatives() {

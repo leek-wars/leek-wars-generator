@@ -61,15 +61,15 @@ public class TestAttackProbe extends FightTestBase {
 		equipEverything(att);
 		equipEverything(dummy);
 
-		// Deux attaquants triviaux (JS plat, rejoue chaque tour) : se rapprochent et tirent.
+		// Deux attaquants triviaux (API objet) : se rapprochent et tirent.
 		String attacker =
-			"var e = getNearestEnemy();\n"
-			+ "if (e != null && e != -1) {\n"
-			+ "  var ws = getWeapons();\n"
-			+ "  if (ws.length > 0) setWeapon(ws[0]);\n"
-			+ "  var c = getCellToUseWeapon(e);\n"
-			+ "  if (c != null && c != -1) moveTowardCell(c); else moveToward(e);\n"
-			+ "  while (useWeapon(e) > 0) {}\n"
+			"function turn() {\n"
+			+ "  const me = Fight.me;\n"
+			+ "  const e = Fight.getNearestEnemy();\n"
+			+ "  if (!e) return;\n"
+			+ "  if (!me.weapon && me.weapons.length) me.setWeapon(me.weapons[0]);\n"
+			+ "  me.moveToward(e);\n"
+			+ "  for (let i = 0; i < 4; i++) me.useWeapon(e);\n"
 			+ "}\n";
 		attach(att, "a.js", attacker);
 		attach(dummy, "b.js", attacker);
@@ -81,5 +81,6 @@ public class TestAttackProbe extends FightTestBase {
 		System.out.println("[probe] tours=" + fight.getState().getOrder().getTurn());
 		System.out.println("[probe] " + att.getName() + " vie=" + att.getLife() + " | " + dummy.getName() + " vie=" + dummy.getLife());
 		System.out.println("[probe] COMBAT TERMINE = " + finished + " | vainqueur = " + winner);
+		org.junit.Assert.assertTrue("aucun des deux attaquants n'a touché l'autre", att.getLife() < 1200 || dummy.getLife() < 1200);
 	}
 }

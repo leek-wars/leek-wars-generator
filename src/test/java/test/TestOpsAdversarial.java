@@ -1,5 +1,7 @@
 package test;
 
+import static org.junit.Assume.assumeTrue;
+
 import org.junit.Test;
 
 import com.leekwars.generator.leek.Leek;
@@ -60,6 +62,7 @@ public class TestOpsAdversarial extends FightTestBase {
 
 	@Test
 	public void adversarialSingleStatementWork() throws Exception {
+		assumeTrue("sonde : OPS_BENCH=1", "1".equals(System.getenv("OPS_BENCH")));
 		initFightOnly();
 		System.out.println("\n===== ADVERSARIAL : travail cache dans 1 statement (N = 1 000 000) =====");
 		System.out.println("ops elevees = bien compte (bon) ; ops ~qq milliers = TRAVAIL NON COMPTE (faille)\n");

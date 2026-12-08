@@ -1,5 +1,7 @@
 package test;
 
+import static org.junit.Assume.assumeTrue;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -598,6 +600,7 @@ public class TestBenchLanguages extends FightTestBase {
 
 	@Test
 	public void benchLeekScriptVsGuest() throws Exception {
+		assumeTrue("banc : LANGUAGES_BENCH=1", "1".equals(System.getenv("LANGUAGES_BENCH")));
 		initFightOnly();
 
 		String only = System.getenv().getOrDefault("BENCH_ONLY", "");
@@ -675,6 +678,7 @@ public class TestBenchLanguages extends FightTestBase {
 	 */
 	@Test
 	public void typescriptTranspileCost() {
+		assumeTrue("banc : LANGUAGES_BENCH=1", "1".equals(System.getenv("LANGUAGES_BENCH")));
 		String ts = """
 			type Target = { cell: number; life: number };
 			function pick(list: Target[]): Target | null {

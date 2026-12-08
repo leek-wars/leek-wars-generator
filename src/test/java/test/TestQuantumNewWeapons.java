@@ -24,7 +24,7 @@ import leekscript.compiler.resolver.NativeFileSystem;
  */
 public class TestQuantumNewWeapons extends FightTestBase {
 
-	private static final String LS_DIR = "/home/pierre/dev/leek-wars/ia";
+	private static final String LS_DIR = LocalDirs.get("LEEK_AI_ROOT");
 	private static final String ENTRYPOINT = "Quantum";
 
 	private Leek leek1;
@@ -47,7 +47,7 @@ public class TestQuantumNewWeapons extends FightTestBase {
 
 	/** weaponItem = id d'ITEM (clé du catalogue Weapons : pistolet=37, sabre=429, lance=440). */
 	private void setupQuantum(int weaponItem) throws Exception {
-		org.junit.Assume.assumeTrue("repo ia absent, test saute (CI)", Files.isDirectory(Path.of(LS_DIR)));
+		LocalDirs.assume("LEEK_AI_ROOT", LS_DIR);
 
 		// Cache compilé keyé par id de fichier, pas par contenu : sans ça, une IA périmée
 		// serait rejouée silencieusement après édition des sources.
@@ -206,13 +206,12 @@ public class TestQuantumNewWeapons extends FightTestBase {
 		runFight();
 
 		String report = "{\"fight\": " + fight.getState().getActions().toJSON().toString() + ", \"logs\": {}}";
-		for (String client : new String[] { "/home/pierre/dev/leek-wars/client", "/home/pierre/dev/leek-wars/client-develop" }) {
-			java.nio.file.Path dir = java.nio.file.Path.of(client, "public", "static");
-			if (java.nio.file.Files.isDirectory(java.nio.file.Path.of(client))) {
-				java.nio.file.Files.createDirectories(dir);
-				java.nio.file.Files.writeString(dir.resolve("report.json"), report);
-				System.out.println("[dump] écrit " + dir.resolve("report.json"));
-			}
+		String client = LocalDirs.get("LEEK_CLIENT_ROOT");
+		if (client != null) {
+			Path dir = Path.of(client, "public", "static");
+			Files.createDirectories(dir);
+			Files.writeString(dir.resolve("report.json"), report);
+			System.out.println("[dump] écrit " + dir.resolve("report.json"));
 		}
 		System.out.println("[dump] " + leek1.getName() + " vie=" + leek1.getLife()
 			+ " | " + leek2.getName() + " vie=" + leek2.getLife());

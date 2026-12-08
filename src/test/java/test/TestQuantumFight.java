@@ -23,7 +23,7 @@ import leekscript.compiler.resolver.NativeFileSystem;
  */
 public class TestQuantumFight extends FightTestBase {
 
-	private static final String JS_DIR = "/home/pierre/dev/leek-wars/ia-js";
+	private static final String JS_DIR = LocalDirs.get("LEEK_AI_JS_ROOT");
 
 	private Leek leek1;
 	private Leek leek2;
@@ -92,7 +92,7 @@ public class TestQuantumFight extends FightTestBase {
 	@Test
 	public void quantumJsFullFight() throws Exception {
 		// IA Quantum locale (repo ia-js, non public) : test machine de dev seulement.
-		org.junit.Assume.assumeTrue("repo ia-js absent, test saute (CI)", Files.isDirectory(Path.of(JS_DIR)));
+		LocalDirs.assume("LEEK_AI_JS_ROOT", JS_DIR);
 		new com.leekwars.generator.Generator(); // charge le catalogue puces/armes
 		equipEverything(leek1);
 		equipEverything(leek2);

@@ -1,5 +1,7 @@
 package test;
 
+import static org.junit.Assume.assumeTrue;
+
 import org.junit.Test;
 
 import com.leekwars.generator.fight.entity.EntityAI;
@@ -86,6 +88,7 @@ public class TestOpsCalibration extends FightTestBase {
 
 	@Test
 	public void calibrateOperations() throws Exception {
+		assumeTrue("sonde : OPS_BENCH=1", "1".equals(System.getenv("OPS_BENCH")));
 		initFightOnly();
 		System.out.println("\n===== CALIBRATION OPERATIONS (ratio normalise sur LeekScript) =====");
 		System.out.println("(x>1 = le langage consomme PLUS d'ops que LS pour le meme travail = budget plus SERRE ;");

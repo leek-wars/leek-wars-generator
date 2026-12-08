@@ -21,7 +21,7 @@ import com.leekwars.generator.polyglot.PolyglotSandbox;
  */
 public class TestQuantumPyLoad extends FightTestBase {
 
-	private static final String ROOT = "/home/pierre/dev/leek-wars/ia-py";
+	private static final String ROOT = LocalDirs.get("LEEK_AI_PY_ROOT");
 
 	private Leek leek1;
 	private Leek leek2;
@@ -66,7 +66,7 @@ public class TestQuantumPyLoad extends FightTestBase {
 	@Test
 	public void loadAndRunOneTurn() throws Exception {
 		// IA Quantum locale (repo ia-py, non public) : test machine de dev seulement.
-		org.junit.Assume.assumeTrue("repo ia-py absent, test saute (CI)", Files.isDirectory(Path.of(ROOT)));
+		LocalDirs.assume("LEEK_AI_PY_ROOT", ROOT);
 		new com.leekwars.generator.Generator();
 		equipEverything(leek1);
 		initFightOnly();

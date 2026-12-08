@@ -17,18 +17,19 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Vérif de COMPILATION de l'IA (entrypoint @strict) avant tout push.
- * Compile l'IA locale (LEEK_AI_ROOT, défaut = repo ia) et imprime tous les problèmes ;
+ * Compile l'IA locale (dossier LEEK_AI_ROOT, test sauté sans elle) et imprime tous les problèmes ;
  * échoue (assert) s'il reste la moindre ERREUR (level 0). level 0 = ERROR, 1 = WARNING.
  *
- * Usage : LEEK_AI_ROOT=/home/pierre/dev/leek-wars/ia gradle :test --tests test.TestCompileCheck --rerun-tasks
+ * Usage : LEEK_AI_ROOT=<dossier de l'IA> gradle :test --tests test.TestCompileCheck --rerun-tasks
  */
 public class TestCompileCheck {
 
-	private static final String DEFAULT_ROOT = "/home/pierre/dev/leek-wars/ia";
+	private static final String ROOT = LocalDirs.get("LEEK_AI_ROOT");
 	private static final String ENTRYPOINT = "Quantum";
 
 	public static void main(String[] args) throws Exception {
-		String root = System.getenv().getOrDefault("LEEK_AI_ROOT", DEFAULT_ROOT);
+		if (ROOT == null) throw new IllegalStateException("LEEK_AI_ROOT absent");
+		String root = ROOT;
 		String entry = System.getenv().getOrDefault("LEEK_ENTRYPOINT", ENTRYPOINT);
 		int errors = run(root, entry);
 		System.exit(errors > 0 ? 1 : 0);
@@ -36,9 +37,9 @@ public class TestCompileCheck {
 
 	@Test
 	public void compileCheck() throws Exception {
-		String root = System.getenv().getOrDefault("LEEK_AI_ROOT", DEFAULT_ROOT);
+		String root = ROOT;
 		String entry = System.getenv().getOrDefault("LEEK_ENTRYPOINT", ENTRYPOINT);
-		org.junit.Assume.assumeTrue("LEEK_AI_ROOT absent (" + root + ")", new java.io.File(root).isDirectory());
+		LocalDirs.assume("LEEK_AI_ROOT", root);
 		int errors = run(root, entry);
 		org.junit.Assert.assertEquals("erreurs de compilation LeekScript (level 0)", 0, errors);
 	}
