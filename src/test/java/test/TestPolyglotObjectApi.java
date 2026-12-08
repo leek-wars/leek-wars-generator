@@ -93,14 +93,14 @@ public class TestPolyglotObjectApi extends FightTestBase {
 			Object dObj = eval(sb, "me.cell.distance(Fight.getNearestEnemy());");
 			Object dField = eval(sb, "Field.cellDistance(me.cell, Fight.getNearestEnemy().cell);");
 			Assert.assertEquals(((Number) dField).longValue(), ((Number) dObj).longValue());
-			// #4634 : le genre d'entité est lisible sur l'instance et comparable aux constantes.
+			// le genre d'entité est lisible sur l'instance et comparable aux constantes.
 			Assert.assertEquals(Boolean.TRUE, eval(sb, "Fight.getNearestEnemy().entityType === Entity.Type.LEEK;"));
 		}
 	}
 
 	@Test
 	public void fieldDistanceIsCellDistance() throws Exception {
-		// #4668 : Field.distance renvoyait le vol d'oiseau (réel) alors que Cell.distance et
+		// Field.distance renvoyait le vol d'oiseau (réel) alors que Cell.distance et
 		// Entity.distance comptent des cases. Field.distance == cellDistance dans les deux langages,
 		// le vol d'oiseau vit désormais dans Field.euclideanDistance (et reste <= la distance en cases).
 		initFightOnly();
@@ -206,7 +206,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 
 	@Test
 	public void fightBatchedReadableInBothLanguages() throws Exception {
-		// #4779 : le drapeau de lot se lit sur Fight.batched, dans les deux langages. Faux par
+		// le drapeau de lot se lit sur Fight.batched, dans les deux langages. Faux par
 		// defaut ; on le pose ensuite pour verifier que la propriete lit bien l'etat du combat
 		// et ne renvoie pas une constante.
 		initFightOnly();
@@ -221,7 +221,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 
 	@Test
 	public void entityTypeReadableOnInstances() throws Exception {
-		// #4634 : `enemy.Type` (namespace de constantes) n'est pas le genre de l'entité ;
+		// `enemy.Type` (namespace de constantes) n'est pas le genre de l'entité ;
 		// c'est `enemy.entityType` qui le porte, dans les deux langages.
 		initFightOnly();
 		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
@@ -259,7 +259,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	}
 
 	/**
-	 * #4540 : Debug.mark(Cell) plantait au combat avec « isinstance() arg 2 must be a type or tuple of
+	 * Debug.mark(Cell) plantait au combat avec « isinstance() arg 2 must be a type or tuple of
 	 * types ». Cause : le prelude de facturation (PY_CHARGE_GUARD) remplacait builtins.list par une
 	 * FONCTION -> `isinstance(x, list)` (dans objects.py _cidlist/_unwrap ET dans le code joueur) cassait.
 	 * Les types ne sont plus remplaces depuis l'image combined-10 : le parcours natif de leur argument
@@ -367,7 +367,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	/**
 	 * Constantes objet Weapon.pistol / Chip.fireball : membres statiques = instances poolees.
 	 * Weapon.pistol.id === WEAPON_PISTOL, .cost/.name coherents avec l'API plate, et l'identite
-	 * de pool (Weapon.pistol === weap(meme id)) rend la comparaison par reference fiable. (#3179)
+	 * de pool (Weapon.pistol === weap(meme id)) rend la comparaison par reference fiable.
 	 */
 	@Test
 	public void weaponChipObjectConstants() throws Exception {
@@ -436,7 +436,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	 * Les helpers qui rendaient des ids bruts renvoient désormais des OBJETS : ciblage
 	 * (me.weaponCells -> Cell[]), chemin (Field.path / cell.path -> Cell[]), cibles touchées
 	 * (me.weaponTargets -> Entity[]), proximité par cellule (Fight.getNearestEnemyToCell -> Entity),
-	 * contenu de case (cell.content -> number). Vérifie le TYPE des éléments. (#3179)
+	 * contenu de case (cell.content -> number). Vérifie le TYPE des éléments.
 	 */
 	@Test
 	public void objectReturningHelpers() throws Exception {
@@ -488,7 +488,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	}
 
 	/**
-	 * #4713 : les helpers d'arme acceptent une arme EXPLICITE en 2e argument (l'arme équipée par
+	 * les helpers d'arme acceptent une arme EXPLICITE en 2e argument (l'arme équipée par
 	 * défaut), comme les typages le documentent — `weaponCells(target, weapon?, ignoredCells?)`,
 	 * `weaponTargets(cell, weapon?)`. Les fonctions plates sous-jacentes, elles, prennent l'arme en
 	 * PREMIER : le prélude doit réordonner. Référence : équiper l'arme puis appeler sans la préciser.
@@ -573,7 +573,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	}
 
 	/**
-	 * #4713 (suite, topic 12040) : les six helpers de ciblage ne CALCULENT rien qui dépende de
+	 * les six helpers de ciblage ne CALCULENT rien qui dépende de
 	 * l'entité courante — l'arme équipée n'y est qu'un défaut — donc ils vivent aussi sur `Fight`,
 	 * là où on peut cartographier ce qu'un ENNEMI atteint avec sa propre arme. `me` les garde en
 	 * alias : ce sont LES MÊMES fonctions, aucune IA existante ne casse.
@@ -616,7 +616,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	}
 
 	/**
-	 * #4713 : en Python, les arguments optionnels doivent porter le nom PUBLIÉ par les typages
+	 * en Python, les arguments optionnels doivent porter le nom PUBLIÉ par les typages
 	 * (leekwars-pyi.ts), sinon l'appel par mot-clé lève un TypeError. Un audit prélude <-> .pyi avait
 	 * laissé passer `ignored` pour `ignoredCells`, `c` pour `cell` et `e` pour `entity`.
 	 */
@@ -647,7 +647,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	 * Full POO : hiérarchie Item (Weapon/Chip extends Item), conteneurs de constantes par famille
 	 * (Effect.SHIELD, State.PACIFIST, Entity.Stat.STRENGTH, Fight.Type.SOLO, Item.LaunchType.LINE,
 	 * Field.NEXUS, Chest.Type.WOOD...) et dispatch d'instances typées (getNearestEnemy -> Leek). Les
-	 * valeurs objet doivent coïncider avec les constantes HÔTE (les globales plates n'existent plus). (#3179)
+	 * valeurs objet doivent coïncider avec les constantes HÔTE (les globales plates n'existent plus).
 	 */
 	@Test
 	public void objectConstantContainersAndHierarchy() throws Exception {
@@ -721,7 +721,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	/**
 	 * Caractéristiques DÉCLARÉES d'une arme/puce -> objets Feature ([type, minValue, maxValue, turns,
 	 * targets, modifiers]) via la PROPERTY `features` (ex-méthode effects()). Statique (pas de combat),
-	 * cohérent avec l'API plate getWeaponEffects/getChipEffects. JS + Python. (#3179)
+	 * cohérent avec l'API plate getWeaponEffects/getChipEffects. JS + Python.
 	 */
 	@Test
 	public void featuresWrapWeaponAndChip() throws Exception {
@@ -996,7 +996,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	}
 
 	/**
-	 * #4691 : le callback d'un bulbe est une Value liée AU CONTEXTE de l'invocateur. Quand ce contexte est
+	 * le callback d'un bulbe est une Value liée AU CONTEXTE de l'invocateur. Quand ce contexte est
 	 * fermé en cours de combat (limite d'ops atteinte, wall-clock, RAM saturée), l'invocateur en
 	 * reconstruit un neuf au tour suivant — mais le bulbe rejoue TOUJOURS l'ancienne Value, désormais
 	 * périmée. La simple interrogation `canExecute()` levait alors « Context execution was cancelled »,
@@ -1194,7 +1194,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	}
 
 	/**
-	 * #5031 : GraalPy s'annonce Python 3.12 mais son module `math` n'a ni cbrt ni exp2 (CPython 3.11+),
+	 * GraalPy s'annonce Python 3.12 mais son module `math` n'a ni cbrt ni exp2 (CPython 3.11+),
 	 * une IA Python plantait en AttributeError sur math.cbrt. Le prélude les comble dans `math` même,
 	 * en Python pur, avec les erreurs de CPython sur une entrée non numérique.
 	 */
@@ -1213,7 +1213,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	}
 
 	/**
-	 * Forum #12096 (relecture de la doc Python, catégories Numbers et Strings) : ce que la doc
+	 * Relecture de la doc Python, catégories Numbers et Strings : ce que la doc
 	 * annonce désormais pour Python doit être ce que le moteur fait. `str()` natif (True/None avec
 	 * la majuscule), objets de l'API lisibles (`Cell(42)` et non `<... object at 0x…>`), `min`/`max`
 	 * variadiques ou sur itérable et sur tout type comparable, tranche à trois nombres, `math`

@@ -62,7 +62,7 @@ public class EntityInfo {
 	 * composants). Null quand l'information n'est pas fournie. */
 	public Map<Integer, Integer> capitalStats;
 	/** Répartition de capital du DERNIER combat du poireau, quand elle venait d'un
-	 * setLoadout() : référence de facturation d'une potion de restat (#4726). Null = le
+	 * setLoadout() : référence de facturation d'une potion de restat. Null = le
 	 * poireau est dans sa configuration persistante. */
 	public Map<Integer, Integer> lastFightCapital;
 	/**

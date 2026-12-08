@@ -17,7 +17,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Regression coverage for 5pilow/leek-wars#2713 : sur les maps fixes (arenes de
+ * Regression coverage : sur les maps fixes (arenes de
  * boss), les obstacles 2x2 doivent bloquer leurs 4 cases dans le moteur, comme
  * ils sont dessines cote client. ObstacleInfo etait desynchronisee : l'obstacle
  * 31 (pebble) etait declare taille 1 -> seule la case d'ancrage etait bloquee,
@@ -87,7 +87,7 @@ public class TestFixedMapObstacle extends FightTestBase {
 	}
 
 	/**
-	 * 5pilow/leek-wars#4343 : une map de test qui porte un obstacle hors de la grille
+	 * une map de test qui porte un obstacle hors de la grille
 	 * (case inexistante) faisait lever un NullPointerException, remonté en erreur serveur
 	 * à chaque combat. L'obstacle est simplement ignoré, les autres sont posés.
 	 */

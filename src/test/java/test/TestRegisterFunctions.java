@@ -25,7 +25,7 @@ public class TestRegisterFunctions extends FightTestBase {
 	}
 
 	/**
-	 * 5pilow/leek-wars#2901 : deleteRegister appelé avant tout getRegister/setRegister du
+	 * deleteRegister appelé avant tout getRegister/setRegister du
 	 * combat ne faisait rien (registres pas encore chargés), la clé survivait au combat.
 	 */
 	@Test

@@ -376,7 +376,7 @@ public class Fight {
 		// a HashMap) AND inclusive of dead entities (unlike state.getOrder(), which
 		// drops entities on death). afterFight() must still run for fallen leeks so
 		// their registers/debug are saved, otherwise the hook is silently skipped
-		// (or, worse, runs for the wrong leek). See issue #4170.
+		// (or, worse, runs for the wrong leek).
 		for (var entity : state.getInitialOrder()) {
 			var ai = entity.getAI();
 			if (!(ai instanceof EntityAI)) continue;

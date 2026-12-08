@@ -128,7 +128,7 @@ public class TestPlantAwakeningFight extends FightTestBase {
 	 * Le rapport doit dire qui agit pendant un réveil. SAY et USE_CHIP ne portent pas
 	 * l'entité qui agit — le client la déduit du dernier LEEK_TURN — et un réveil tombe au
 	 * milieu du tour de quelqu'un d'autre : sans la parenthèse PLANT_AWAKE / PLANT_ASLEEP,
-	 * l'invocateur prononce les say() de sa plante et lance ses puces (#5088).
+	 * l'invocateur prononce les say() de sa plante et lance ses puces.
 	 */
 	@Test
 	public void lesActionsDuReveilSontEncadreesParPlantAwakeEtPlantAsleep() throws Exception {

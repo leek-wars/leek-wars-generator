@@ -10,7 +10,7 @@ import com.leekwars.generator.polyglot.PolyglotEntityAI;
 import com.leekwars.generator.polyglot.PolyglotSandbox;
 
 /**
- * REGRESSION #4586 : le nombre d'operations REPORTE au moteur (rapport de combat, ops cumulees de
+ * REGRESSION : le nombre d'operations REPORTE au moteur (rapport de combat, ops cumulees de
  * l'entite) doit etre celui que l'IA voit sur {@code System.operations}, pas le seul compteur hote.
  *
  * Avant correctif, {@code operations()} renvoyait {@code mOperations} (travail HOTE uniquement :

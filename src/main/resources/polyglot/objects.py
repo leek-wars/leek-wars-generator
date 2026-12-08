@@ -91,7 +91,7 @@ def _lw_build(G, NAMES):
         return x
     def _unwrapall(args): return [_unwrap(a) for a in args]
 
-    # (#4713) Les fonctions plates d'arme prennent l'ARME EN PREMIER des qu'elle est precisee
+    # Les fonctions plates d'arme prennent l'ARME EN PREMIER des qu'elle est precisee
     # (getCellsToUseWeapon(weapon, target) ; l'arme equipee dans la version a un argument), la ou l'API
     # objet met la cible d'abord et l'arme en 2e argument optionnel. Ce helper fait la traduction :
     # reordonnancement, injection de l'arme equipee quand seules des cellules ignorees sont fournies, et
@@ -344,7 +344,7 @@ def _lw_build(G, NAMES):
 
     class Entity(_ReadOnly):
         def __init__(self, id): object.__setattr__(self, 'id', id)
-        # Genre d'entite (Entity.Type.LEEK/BULB/TURRET/CHEST/MOB), cf #4634. Ne pas
+        # Genre d'entite (Entity.Type.LEEK/BULB/TURRET/CHEST/MOB). Ne pas
         # confondre avec .type des sous-classes (sous-variante : Bulb.Type.*, etc.).
         @property
         def entityType(self): return F.getType(self.id)
@@ -602,7 +602,7 @@ def _lw_build(G, NAMES):
         def type(self): return F.getFightType()
         @property
         def context(self): return F.getFightContext()
-        # Combat lancé dans un lot (#4779) : même type et même contexte qu'un combat seul.
+        # Combat lancé dans un lot : même type et même contexte qu'un combat seul.
         @property
         def batched(self): return F.isBatchFight()
         @property
@@ -768,7 +768,7 @@ def _lw_build(G, NAMES):
         def blue(self, color): return F.getBlue(color)
 
     # Trous de GraalPy par rapport a CPython 3.11+ : `math.cbrt` et `math.exp2` manquent alors que
-    # le runtime s'annonce 3.12 (#5031). On les comble DANS le module `math`, la ou un auteur
+    # le runtime s'annonce 3.12. On les comble DANS le module `math`, la ou un auteur
     # Python les cherche, seulement s'ils manquent, et en Python pur : pas d'aller-retour hote
     # (invisible au compteur d'operations) et les memes erreurs que CPython (float(x) leve
     # TypeError / OverflowError). Racine cubique par puissance 1/3 puis un pas de Newton, exacte

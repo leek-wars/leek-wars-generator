@@ -658,7 +658,7 @@ public class TestFightFunctions {
 	}
 
 	/**
-	 * 5pilow/leek-wars#3095 : la case d'arrivée occupée par une entité est retirée du chemin,
+	 * la case d'arrivée occupée par une entité est retirée du chemin,
 	 * sauf si elle figure dans les cases à ignorer.
 	 */
 	@Test

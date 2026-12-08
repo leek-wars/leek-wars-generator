@@ -11,6 +11,10 @@ Thanks for your interest in the Leek Wars generator! Bug reports and pull reques
   branch is deployed to the game servers, so a change must keep fights deterministic (same seed,
   same fight) and must not change existing fights, except for the bug it fixes. The LeekScript
   language lives in its own repository, [leekscript](https://github.com/leek-wars/leekscript).
+- **Local tests and benchmarks**: tests that read an AI or a client folder take it from
+  `LEEK_AI_ROOT` (LeekScript), `LEEK_AI_JS_ROOT`, `LEEK_AI_PY_ROOT` or `LEEK_CLIENT_ROOT`, and are
+  skipped without it. Benchmarks and probes only run with their variable set to `1`
+  (`OPS_BENCH`, `LANGUAGES_BENCH`, `FIGHT_BENCH`, `STDLIB_BENCH`, `HOST_CALL_BENCH`).
 
 By contributing, you agree that your contribution is licensed under the [MIT License](LICENSE)
 of this project, and you certify that you wrote it or have the right to submit it

@@ -19,7 +19,7 @@ import leekscript.common.Error;
 import leekscript.runner.LeekRunException;
 
 /**
- * Harnais de MESURE (#4999, #5000) : que retient vraiment un contexte Python monte (runtime GraalPy
+ * Harnais de MESURE : que retient vraiment un contexte Python monte (runtime GraalPy
  * + prelude objects.py), et le cap RAM du poireau le couvre-t-il ?
  *
  * <p>GraalVM ne verifie {@code sandbox.MaxHeapMemory} que sous PRESSION de l'isolate (tas de
@@ -36,7 +36,7 @@ import leekscript.runner.LeekRunException;
  * </pre>
  * Les tests sont SAUTES sans {@code PRESSURE_CONTEXTS} (ils sont lents et dependent de
  * l'environnement). La tache Gradle {@code :pythonLeakTest} (CI) les lance en JVM dediee, isolate
- * reduit : ce sont les tests de non-regression des fuites de #4999
+ * reduit : ce sont les tests de non-regression des fuites de contextes Python
  * ({@link #trivialSetupSurvivesIsolatePressure}) et d'oracle/graalpython#1083
  * ({@link #rawContextsSurviveIsolatePressure}, avec des imports de la stdlib). Toute methode @Test
  * de cette classe tourne dans {@code :pythonLeakTest}, avec l'environnement de la CI.
@@ -144,7 +144,7 @@ public class TestPythonSetupPressure extends FightTestBase {
 	 * descendre dans la stdlib. Les textes prives sont lus par reflexion : c'est un instrument de
 	 * diagnostic, pas une API.
 	 *
-	 * <p>Verdict du 07/09/2026 (#4999), isolate 600-1200 Mo, 4 contextes par sandbox, churn 64 Mo :
+	 * <p>Verdict du 07/09/2026, isolate 600-1200 Mo, 4 contextes par sandbox, churn 64 Mo :
 	 * contextes bruts, bridge, prelude objects.py, garde de facturation, console : 0 fuite ;
 	 * `import uuid` (via platform.system() au chargement) : ~8 Mo retenus par contexte, isolate
 	 * plein au ~70e contexte (600 Mo) / ~120e (1200 Mo). JS : 0 fuite dans les memes conditions.
@@ -278,7 +278,7 @@ public class TestPythonSetupPressure extends FightTestBase {
 					}
 					sandbox = new PolyglotSandbox(LANG);
 				}
-				// x = 1 : l'IA la plus simple possible, celle de la repro prod de #4999. Tout ce qui
+				// x = 1 : l'IA la plus simple possible, celle de la reproduction de la fuite. Tout ce qui
 				// est retenu vient du runtime et du prelude, jamais du joueur.
 				// Source DISTINCTE par contexte (commentaire numerote + lest de fonctions uniques) :
 				// l'engine partage met en cache chaque source vue, comme en prod ou chaque IA de

@@ -10,7 +10,7 @@ import com.leekwars.generator.state.State;
 
 /**
  * Fin d'une chasse aux coffres : quand tous les coffres sont ouverts, mais aussi quand
- * plus aucun poireau n'est en vie pour les ouvrir (5pilow/leek-wars#4598) — le combat
+ * plus aucun poireau n'est en vie pour les ouvrir — le combat
  * tournait sinon jusqu'au tour 64 avec les seuls coffres.
  */
 public class TestChestHuntEnd extends FightTestBase {

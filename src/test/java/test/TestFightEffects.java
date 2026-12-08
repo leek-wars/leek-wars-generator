@@ -66,7 +66,7 @@ public class TestFightEffects extends FightTestBase {
 
 	@Test
 	public void effectTableCoversEveryDeclaredEffectId() throws Exception {
-		// Régression #4870 : getAllEffects() itère sur Effect.effects.length, et la
+		// Régression : getAllEffects() itère sur Effect.effects.length, et la
 		// table s'arrêtait à 62 alors que EFFECT_DAMAGE_TO_RESISTANCE vaut 63 — l'effet
 		// n'était donc jamais renvoyé. Tout nouvel effet, même passif (pas de classe
 		// Effect, case null), doit avoir sa case dans la table.

@@ -76,8 +76,8 @@ public class PolyglotConsole implements AutoCloseable {
 	 *        de celui d'un combat. Sert au {@code /exec} du chat, ouvert a tous et au budget bien plus court
 	 *        que la console. Unite proche des ops affichees sans leur etre identique (le compteur
 	 *        deterministe des ops est un instrument a part, cf {@link PolyglotSandbox#statementCounterBinding}).
-	 *        ⚠️ Sans effet sur Python : GraalPy ne coupe pas a {@code sandbox.MaxStatements} (mesure le
-	 *        16/09/2026, une boucle infinie tourne jusqu'au watchdog). Pour Python, c'est
+	 *        ⚠️ Sans effet sur Python : GraalPy ne coupe pas a {@code sandbox.MaxStatements} (une boucle
+	 *        infinie tourne jusqu'au watchdog). Pour Python, c'est
 	 *        {@code executeTimeoutMs} qui borne une ligne.
 	 * @param executeTimeoutMs budget wall-clock d'une ligne, au-dela duquel elle est interrompue
 	 */

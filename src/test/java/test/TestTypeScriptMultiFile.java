@@ -132,7 +132,7 @@ public class TestTypeScriptMultiFile extends FightTestBase {
 			value.startsWith("7:") && Integer.parseInt(value.substring(2)) > 1);
 	}
 
-	/** Import SANS extension ({@code './util'}) : convention TS par defaut, probing .js/.mjs (#3179). */
+	/** Import SANS extension ({@code './util'}) : convention TS par defaut, probing .js/.mjs. */
 	@Test
 	public void tsMultiFileExtensionlessImport() throws Exception {
 		Path dir = Files.createTempDirectory("ts-mf-noext-");
@@ -170,7 +170,7 @@ public class TestTypeScriptMultiFile extends FightTestBase {
 	}
 
 	/**
-	 * Regression #4536 : une IA module ES (import/export) exposant sa boucle via {@code export function
+	 * Regression : une IA module ES (import/export) exposant sa boucle via {@code export function
 	 * turn()} (au lieu de {@code globalThis.turn = ...}) doit etre reconnue "avec etat". Dans un module,
 	 * un {@code function turn()} top-level est module-scoped (invisible du global) ; on le resout donc
 	 * aussi dans le namespace exporte du module.

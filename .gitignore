@@ -18,5 +18,6 @@ id_rsa*
 id_ed25519*
 .env
 .env.local
-.env.*.localdata/fullmoon.json
+.env.*.local
 src/test/java/test/TestScratch*.java
+*.log

@@ -1,14 +1,7 @@
-# Instructions pour Claude Code - Leek Wars Generator
+# Leek Wars Generator : repères pour contribuer
 
-## Déploiement
-
-**`git push` sur `master` = déploiement.** Il n'y a pas d'étape manuelle : pousser met le
-générateur en production. Une modification du prélude polyglot ou d'une fonction de combat
-s'applique donc aux combats réels dès le push.
-
-Corollaire pour toute évolution touchant AUSSI le client (documentation, typages de l'éditeur) :
-**pousser le générateur EN PREMIER**. Sinon le client annonce des fonctions que le moteur
-n'expose pas encore, et le joueur écrit du code qui plante.
+Guide de contribution : [CONTRIBUTING.md](CONTRIBUTING.md). Ce fichier détaille l'architecture et
+les règles à respecter dans le code.
 
 ## Structure
 
@@ -60,9 +53,7 @@ Un combat doit se rejouer à l'identique depuis sa seed. Le RNG est seedé et ge
 murale figée. Côté Python, `PY_DETERMINISM_GUARD` reroute aussi les sources d'entropie de l'OS
 (`os.urandom` et les références qu'en gardent `random` et `posix`, `SystemRandom`, `uuid4`, les
 `random.Random()` et `_random.Random()` créés sans graine). `random.randrange()` est donc
-déterministe et se recommande sans réserve dans la documentation joueur. Côté JS, la cible d'une
-`WeakRef` ou d'un `FinalizationRegistry` reste vivante tant que la référence l'est : le GC de
-l'isolate partagé passe selon la charge du worker.
+déterministe et se recommande sans réserve dans la documentation joueur.
 
 Le masque de censure de `say()` est tiré de la graine du combat, sans consommer son RNG : le texte
 d'un message ne décale pas les tirages suivants.

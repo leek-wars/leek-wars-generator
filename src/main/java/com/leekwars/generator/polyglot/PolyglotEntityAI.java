@@ -263,7 +263,7 @@ public class PolyglotEntityAI extends EntityAI {
 	// Engine en isolate processus EXTERNE (repli une-lib-par-JVM, cf PolyglotSandbox.engineFor) :
 	// le guest tourne dans un AUTRE process, le temps CPU du thread de combat ne mesure plus son
 	// travail -> le terme d'ops synthetique doit passer au temps MUR (sinon la garde getOperations()
-	// ne monte jamais et chaque tour epuise son budget de statements, ~1,6 s/tour constate en beta).
+	// ne monte jamais et chaque tour epuise son budget de statements, ~1,6 s/tour constate).
 	private boolean externalIsolate;
 
 	/**
@@ -325,7 +325,7 @@ public class PolyglotEntityAI extends EntityAI {
 	 *
 	 * <p>HISTORIQUE : jusqu'au 25/10/2026, le cap valait RAM / 3,8 octets, d'apres une calibration ou
 	 * LeekScript butait sur sa limite d'operations et non sur sa RAM : 30x moins que System.maxRAM,
-	 * ~20x moins de donnees qu'en LeekScript. Python y ajoutait une base de 128 Mo (384 en prod) pour
+	 * ~20x moins de donnees qu'en LeekScript. Python y ajoutait une base de 128 Mo pour
 	 * son runtime, sans objet a ce niveau de cap : un contexte Python monte retient 13 Mo, 19 avec
 	 * quatorze modules de la stdlib.
 	 */
@@ -1589,11 +1589,11 @@ public class PolyglotEntityAI extends EntityAI {
 			// sys.modules avant sys.path). Le montage de /ai se fait ensuite en TETE de path (PY_MOUNT_AI,
 			// apres tous les preludes de confiance) pour que les fichiers du joueur (test.py, utils.py...)
 			// resolvent bien vers leur fichier, sans pouvoir masquer les modules deja proteges.
-			// PAS d'import de uuid ici (#4999) : sous l'engine partage, `import uuid` retient ~8 Mo PAR
+			// PAS d'import de uuid ici : sous l'engine partage, `import uuid` retient ~8 Mo PAR
 			// CONTEXTE dans l'isolate GraalPy, jamais rendus a la fermeture (le module appelle
 			// platform.system() au chargement). Quelque 180 poireaux Python plus tard, l'isolate
 			// (4 Go) est plein et TOUTE IA Python meurt au setup jusqu'au redemarrage du worker : c'est
-			// la panne de #4627/#4747/#4999. Mesure par TestPythonSetupPressure (bissection des
+			// la panne d'isolate Python plein. Mesure par TestPythonSetupPressure (bissection des
 			// etapes du setup) : sans cet import, 300 contextes ne fuient plus rien. uuid4 reste
 			// deterministe sans patch : il tire ses 16 octets de os.urandom, patche ci-dessous.
 			// Corps dans une fonction, rendue (et retiree des globals) a la fin : aucun nom _lw ne reste au
@@ -2251,8 +2251,7 @@ public class PolyglotEntityAI extends EntityAI {
 	 * LEVE ({@link PolyglotException} "Context execution was cancelled" si le contexte a ete annule par
 	 * une limite, {@link IllegalStateException} s'il est ferme), ce qu'on traite comme la reponse "plus
 	 * executable" qu'elle signifie. Sans cela l'exception traversait BulbAI, ressortait en erreur INCONNUE
-	 * cote EntityAI et produisait un rapport d'erreur SERVEUR pour une situation normale du cote joueur
-	 * (prod 2026-08, #4691).
+	 * cote EntityAI et produisait un rapport d'erreur SERVEUR pour une situation normale du cote joueur.
 	 */
 	private boolean isUnusableCallback(Value fn, int generation) {
 		if (generation != contextGeneration) {
@@ -2516,7 +2515,7 @@ public class PolyglotEntityAI extends EntityAI {
 	 * facturation des builtins) : pour une IA polyglotte, tout le calcul guest est compte par
 	 * l'instrument de statements, terme ajoute par {@link #getOperations()}. Sans cet override, le
 	 * rapport affichait quelques milliers d'operations pour un tour ou l'IA lisait 10M sur
-	 * {@code System.operations} (issue #4586). On renvoie donc le MEME total que celui vu par l'IA.
+	 * {@code System.operations}. On renvoie donc le MEME total que celui vu par l'IA.
 	 *
 	 * <p>La valeur est figee en fin de tour ({@link #snapshotTurnOperations()}) plutot que relue ici :
 	 * le moteur appelle {@code operations()} deux fois apres le tour, et le terme de repli (temps CPU)
@@ -2586,8 +2585,8 @@ public class PolyglotEntityAI extends EntityAI {
 	 * Cap RAM guest sature : contexte ferme (le tour suivant en reconstruit un neuf), erreur JOUEUR.
 	 *
 	 * <p>Le message GraalVM est journalise AVANT d'etre traduit : il contient la taille retenue
-	 * mesuree ("Current memory at least Y bytes"), seule mesure en prod du retenu reel d'un contexte
-	 * (#4999, #5000) : ce chiffre n'existe que sous pression de l'isolate.
+	 * mesuree ("Current memory at least Y bytes"), seule mesure en prod du retenu reel d'un contexte :
+	 * ce chiffre n'existe que sous pression de l'isolate.
 	 */
 	private LeekRunException outOfMemory(Throwable cause) {
 		String message = PolyglotSandbox.memoryExhaustionMessage(cause);
@@ -2595,7 +2594,7 @@ public class PolyglotEntityAI extends EntityAI {
 				+ " Mo, RAM " + (mEntity != null ? mEntity.getRAM() : -1) + ", tour " + (fight != null ? fight.getTurn() : -1)
 				+ ") : " + (message != null ? message : String.valueOf(cause)));
 		closeContext();
-		// Joueur trop gourmand, ou isolate a bout (#4631, #4999) ? La sonde tranche, et son verdict est
+		// Joueur trop gourmand, ou isolate a bout ? La sonde tranche, et son verdict est
 		// lu par le worker pour se recycler : sans elle, un isolate sature ne produit que des erreurs
 		// joueur et le processus reste empoisonne jusqu'au prochain seuil RSS.
 		PolyglotSandbox.probeIsolateAfterOutOfMemory(languageId, cause, farmerId());

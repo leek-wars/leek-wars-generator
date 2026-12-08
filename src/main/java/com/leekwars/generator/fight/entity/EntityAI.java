@@ -250,7 +250,7 @@ public class EntityAI extends AI {
 	/**
 	 * Top-level AI functions the engine invokes itself (by reflection, as f_&lt;name&gt;),
 	 * never from user code. Registered with the analyzer so strict mode does not flag
-	 * them as unused (issue #4165).
+	 * them as unused.
 	 */
 	public static final java.util.Set<String> HOOK_NAMES = java.util.Set.of("beforeFight", "afterFight");
 

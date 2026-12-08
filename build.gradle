@@ -37,7 +37,7 @@ tasks.withType(Test).configureEach {
 // Non-regression des fuites d'isolate Python, cf TestPythonSetupPressure. JVM dediee : le plafond
 // d'isolate est statique par processus.
 tasks.register('pythonLeakTest', Test) {
-	description = "Fuites de contextes Python dans l'isolate partage (#4999, graalpython#1083)"
+	description = "Fuites de contextes Python dans l'isolate partage (graalpython#1083)"
 	group = 'verification'
 	testClassesDirs = sourceSets.test.output.classesDirs
 	classpath = sourceSets.test.runtimeClasspath

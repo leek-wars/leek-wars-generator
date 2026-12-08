@@ -9,7 +9,7 @@ import com.leekwars.generator.fight.entity.EntityAI;
 import leekscript.runner.LeekFunctions;
 
 /**
- * Issue #4165: in strict mode the engine hooks (beforeFight/afterFight) were
+ * In strict mode the engine hooks (beforeFight/afterFight) were
  * reported as unused functions because they are invoked by reflection, not from
  * user code. Constructing a {@link Generator} must register the hook names as
  * analyzer entry-point functions so the unused-function pass skips them. The

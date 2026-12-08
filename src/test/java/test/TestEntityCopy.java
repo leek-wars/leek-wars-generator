@@ -9,7 +9,7 @@ import com.leekwars.generator.leek.Leek;
 import com.leekwars.generator.weapons.Weapon;
 
 /**
- * Regression tests for Entity copy constructor isolation (#3610).
+ * Regression tests for Entity copy constructor isolation.
  *
  * The copy ctor used to share mWeapons / mChips / passiveEffects references
  * between source and copy. Mutations on either side (addWeapon, applyLoadout)

@@ -27,7 +27,7 @@ public class Scenario {
 	public int maxTurns = 64;
 	public int type = 0;
 	public int context = 0;
-	/** Combat lancé dans un lot (#4779) : le type et le contexte ne le disent pas. */
+	/** Combat lancé dans un lot : le type et le contexte ne le disent pas. */
 	public boolean batch = false;
 	/**
 	 * false : combat aux poireaux imposés (tournoi d'IA). Aucun équipement en code ni inventaire :

@@ -55,7 +55,7 @@ import com.leekwars.generator.Log;
  */
 public class PolyglotSandbox implements AutoCloseable {
 
-	/** Limite par defaut : 20M statements guest (cf. issue #3179). */
+	/** Limite par defaut : 20M statements guest. */
 	public static final long DEFAULT_STATEMENT_LIMIT = 20_000_000L;
 
 	/**
@@ -64,7 +64,7 @@ public class PolyglotSandbox implements AutoCloseable {
 	 * des caps des combats en cours le depasse : il ne se remplit que si plusieurs IA gourmandes jouent
 	 * en meme temps sur le worker, et la sonde de saturation recycle alors le worker.
 	 *
-	 * <p>Configurable par env POLYGLOT_MAX_ISOLATE_MB (#4631) : l'Engine statique partage vit au
+	 * <p>Configurable par env POLYGLOT_MAX_ISOLATE_MB : l'Engine statique partage vit au
 	 * plafond de son isolate (les contextes fermes ne sont recuperes que sous pression), donc ce
 	 * plafond doit etre dimensionne par PROCESSUS HOTE : worker, cf son entrypoint.sh (depot serveur) ;
 	 * daemon, 512 via son Dockerfile, sinon les isolates le tuent par le cgroup.
@@ -690,12 +690,11 @@ public class PolyglotSandbox implements AutoCloseable {
 		}
 	}
 
-	// ---------- Sonde de saturation de l'isolate (#4631, #4999) ----------
+	// ---------- Sonde de saturation de l'isolate ----------
 	// Un isolate partage qui n'a plus de memoire fait echouer TOUTES les IA de son langage, au setup,
 	// jusqu'au redemarrage du processus. Depuis c2a8a0c ce naufrage est traduit en erreur JOUEUR
 	// (OUT_OF_MEMORY, code 103) et ne remonte donc plus au worker, dont le recyclage ne reconnaissait
-	// que l'exception brute « Garbage-collected heap size exceeded » : 22 min de combats Python
-	// perdus le 07/09/2026, des heures le 04/09. La sonde tranche entre un joueur qui a vraiment
+	// que l'exception brute « Garbage-collected heap size exceeded ». La sonde tranche entre un joueur qui a vraiment
 	// sature son cap et un isolate a bout : un contexte NEUF qui ne peut plus allouer 32 Mo, c'est
 	// l'isolate. Le worker lit le drapeau dans son timer et se recycle (drain gracieux).
 
@@ -785,7 +784,7 @@ public class PolyglotSandbox implements AutoCloseable {
 	 * <p>Avant ses MemoryError, un isolate qui se remplit passe par une longue phase ou chaque allocation
 	 * declenche un GC complet : le chien de garde coupe les tours de tous les joueurs du langage a la
 	 * fois. Et une IA qui attrape ses MemoryError ne produit que ces coupures. En prod, au plus 3
-	 * fermiers Python coupes en 10 min hors panne, 5 a 8 a chaque panne (#5424).
+	 * fermiers Python coupes en 10 min hors panne, 5 a 8 a chaque panne.
 	 *
 	 * @param farmer fermier proprietaire de l'IA, &lt;= 0 si inconnu (pas compte)
 	 */

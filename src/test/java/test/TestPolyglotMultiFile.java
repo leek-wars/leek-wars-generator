@@ -350,7 +350,7 @@ public class TestPolyglotMultiFile extends FightTestBase {
 		}
 	}
 
-	/** Import SANS extension ({@code './strategie'}) : habitude Node/TS, probing .js/.mjs (#3179). */
+	/** Import SANS extension ({@code './strategie'}) : habitude Node/TS, probing .js/.mjs. */
 	@Test
 	public void jsMultiFileExtensionlessImport() throws Exception {
 		initFightOnly();
@@ -382,7 +382,7 @@ public class TestPolyglotMultiFile extends FightTestBase {
 
 	/**
 	 * Specificateur bare depuis un SOUS-DOSSIER, lib dans le MEME dossier ({@code import 'include.js'}
-	 * depuis {@code ia-ts/test.js}) : cas reel remonte par Pilow sur beta — doit resoudre relativement
+	 * depuis {@code ia-ts/test.js}) : cas reel — doit resoudre relativement
 	 * au fichier importeur (option js.esm-bare-specifier-relative-lookup).
 	 */
 	@Test
@@ -457,7 +457,7 @@ public class TestPolyglotMultiFile extends FightTestBase {
 	/**
 	 * Poireau au plus petit cap (cf lowRamLeek) : la machinerie d'import GraalPy explosait le cap heap
 	 * sur un simple {@code import voisin} alors que le mono-fichier passait. Le cap doit laisser
-	 * passer l'import (#3179).
+	 * passer l'import.
 	 */
 	@Test
 	public void pythonMultiFileImportFitsLowLevelRamCap() throws Exception {
@@ -496,7 +496,7 @@ public class TestPolyglotMultiFile extends FightTestBase {
 	}
 
 	/**
-	 * #4747 : poireau RAM 6 dont l'entree {@code import}e un module VOISIN a top-level charge (le vrai
+	 * poireau RAM 6 dont l'entree {@code import}e un module VOISIN a top-level charge (le vrai
 	 * cas signale : un {@code main.py} de 16 Ko qui, a l'import, construit un dict de 613 cases, delie
 	 * des listes-litterales de bordures et definit ses fonctions). En prod (08/2026), sous un cap de
 	 * 64 Mo, ce setup saturait le heap guest AVANT la 1re action -> IA annulee, 0 operation, poireau
@@ -516,7 +516,7 @@ public class TestPolyglotMultiFile extends FightTestBase {
 		initFightOnly();
 		Leek small = lowRamLeek();
 		Map<String, String> files = new HashMap<>();
-		// Voisin a top-level charge : dict de 613 cases + grosses listes-litterales, a la main.py de #4747.
+		// Voisin a top-level charge : dict de 613 cases + grosses listes-litterales.
 		files.put("strat.py",
 			"open_cells = {}\n"
 			+ "for entry in Field.getObstacles():\n    open_cells[entry.id] = False\n"

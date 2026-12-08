@@ -317,7 +317,7 @@ public class TestHooksFight extends FightTestBase {
 		Assert.assertEquals("100", leek1.getRegister("a"));
 	}
 
-	// ---------- setLoadout : mémoire du dernier combat (#4726) ----------
+	// ---------- setLoadout : mémoire du dernier combat ----------
 
 	@Test
 	public void setLoadoutSameAsLastFightIsFree() throws Exception {
@@ -621,11 +621,11 @@ public class TestHooksFight extends FightTestBase {
 		Assert.assertTrue("Stored JSON should contain 'persisted'", registerStore.get(leek1.getId()).contains("persisted"));
 	}
 
-	// ---------- afterFight() for leeks that died during the fight (issue #4170) ----------
+	// ---------- afterFight() for leeks that died during the fight ----------
 
 	@Test
 	public void afterFightRunsForLeekThatDiedDuringFight() throws Exception {
-		// Regression #4170: a leek that dies mid-fight is removed from the turn order
+		// Regression: a leek that dies mid-fight is removed from the turn order
 		// (state.getOrder()), yet afterFight() must still run for it, otherwise its
 		// registers are never saved, its debug is dropped, and the hook can even run
 		// for the wrong leek. Iterating the initial boot order (which retains dead

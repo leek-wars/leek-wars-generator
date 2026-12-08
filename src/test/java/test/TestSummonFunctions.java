@@ -29,9 +29,9 @@ public class TestSummonFunctions extends FightTestBase {
 
 
 	/**
-	 * 5pilow/leek-wars#3109 : getBirthTurn() sans argument, dans l'IA d'un bulbe, rend le tour
+	 * getBirthTurn() sans argument, dans l'IA d'un bulbe, rend le tour
 	 * d'invocation du bulbe, pas celui de l'invocateur.
-	 * 5pilow/leek-wars#2888 : setRegister() depuis un bulbe écrit dans les registres de
+	 * setRegister() depuis un bulbe écrit dans les registres de
 	 * l'invocateur, sauvegardés en fin de combat.
 	 */
 	@Test

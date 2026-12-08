@@ -51,7 +51,7 @@ public class TestTrophyHooks extends FightTestBase {
 
 	/**
 	 * Sprinteur (« Dépasser les 20 PM ») se vérifie dans characteristics() : chaque boost de PM
-	 * doit le rappeler avec le total à jour (5pilow/leek-wars#2896 : 14 PM + 3 + 3 + 2).
+	 * doit le rappeler avec le total à jour (14 PM + 3 + 3 + 2).
 	 */
 	@Test
 	public void mpBuffsReportTheUpdatedTotal() throws Exception {
@@ -65,8 +65,7 @@ public class TestTrophyHooks extends FightTestBase {
 
 	/**
 	 * Traître (« Soigner un ennemi ») se juge sur heal(healer, entity) : le soin de Vampirisation
-	 * revient au lanceur, il ne doit jamais apparaître comme un soin de l'ennemi visé
-	 * (5pilow/leek-wars#1421).
+	 * revient au lanceur, il ne doit jamais apparaître comme un soin de l'ennemi visé.
 	 */
 	@Test
 	public void vampirizationHealsTheCasterOnly() throws Exception {

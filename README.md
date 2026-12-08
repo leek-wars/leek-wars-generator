@@ -4,7 +4,8 @@
 
 The fight engine of [Leek Wars](https://leekwars.com): it checks the players' AIs and plays
 fights between them. AIs are written in [LeekScript](https://github.com/leek-wars/leekscript)
-(a submodule of this repository), JavaScript, TypeScript or Python.
+(a submodule of this repository), JavaScript, TypeScript or Python
+([JavaScript and Python AIs](doc/javascript-python.md)).
 
 The `master` branches of this repository and of leekscript are what the game servers run: a
 fight played locally from `master` follows the same rules as on leekwars.com. Tags (`v3.06`…)

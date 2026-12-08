@@ -194,7 +194,7 @@ public class TestFightConfig extends FightTestBase {
 		Assert.assertEquals("true", leek1.getRegister("is"));
 	}
 
-	// #4779 : le drapeau de lot ne se deduit ni du type ni du contexte, il doit se lire tel quel.
+	// le drapeau de lot ne se deduit ni du type ni du contexte, il doit se lire tel quel.
 	@Test
 	public void setBatchIsReflectedInIsBatchFight() throws Exception {
 		fight.getState().setBatch(true);

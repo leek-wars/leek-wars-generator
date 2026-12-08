@@ -23,10 +23,8 @@ public class Data {
 
 	private static final String TAG = Data.class.getSimpleName();
 
-	// Depuis que l'API exempte du rate limit sur le super token (et plus sur l'absence de
-	// X-Real-IP), le chargement des game data doit s'authentifier comme les autres appels
-	// internes, sinon il passe pour du trafic anonyme (429 sous charge). Lu depuis le
-	// secret docker, fallback env ; absent (dev, tests) = appels anonymes comme avant.
+	// Jeton optionnel pour authentifier le chargement des données du jeu auprès de l'API.
+	// Lu depuis un secret docker, sinon depuis l'environnement ; absent = appels anonymes.
 	private static final String SUPER_TOKEN = resolveSuperToken();
 
 	private static String resolveSuperToken() {

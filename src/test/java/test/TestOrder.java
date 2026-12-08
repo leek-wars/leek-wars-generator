@@ -55,7 +55,7 @@ public class TestOrder {
 		Assert.assertEquals(order.current().getId(), 1);
 		Assert.assertEquals(order.getTurn(), 2);
 		order.removeEntity(l1);
-		// Retirer la tête (pos 0) : current() null jusqu'au next(), tour non rembobiné (#11545)
+		// Retirer la tête (pos 0) : current() null jusqu'au next(), tour non rembobiné
 		Assert.assertNull(order.current());
 		Assert.assertEquals(2, order.getTurn());
 		order.next();

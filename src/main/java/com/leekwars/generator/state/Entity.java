@@ -320,7 +320,7 @@ public abstract class Entity {
 		resurrected = entity.resurrected;
 		this.cell = entity.cell;
 		this.life = entity.getLife();
-		// Defensive copies: addWeapon / applyLoadout mutate these (#3610).
+		// Defensive copies: addWeapon / applyLoadout mutate these.
 		this.mWeapons = new ArrayList<>(entity.mWeapons);
 		this.mChips = new TreeMap<>(entity.mChips);
 		this.weapon = entity.weapon;
@@ -539,7 +539,7 @@ public abstract class Entity {
 	 * combat (mLastFightCapital) quand il venait déjà d'un ensemble : un poireau qui
 	 * enchaîne dix combats avec le même ensemble ne paie que le premier, alors qu'une
 	 * répartition posée en combat n'est jamais enregistrée et devrait donc se refacturer
-	 * à chaque fois (demande de Pierre, 14/09/2026 : 50 potions parties en 57 combats).
+	 * à chaque fois.
 	 * Changer d'ensemble entre deux combats, ou en revenir, repasse à la caisse.
 	 *
 	 * Sans information de capital (scénarios de test), on retombe sur l'ancien critère :
@@ -704,7 +704,7 @@ public abstract class Entity {
 		// Un buff de vie max (Vitalité, Nova Vitalité...) doit ré-évaluer les trophées de
 		// caractéristiques tout de suite, comme addLife/updateBuffStats : sinon le trophée de
 		// vie (Tank...) ne se déclenche qu'au prochain event sans rapport (soin, boost de
-		// bouclier) au lieu du moment où la vie max franchit le seuil (#11618).
+		// bouclier) au lieu du moment où la vie max franchit le seuil.
 		state.statistics.characteristics(this);
 	}
 

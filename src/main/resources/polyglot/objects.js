@@ -98,7 +98,7 @@
 	}
 	function unwrapAll(args) { var o = []; for (var i = 0; i < args.length; i++) o.push(unwrap(args[i])); return o; }
 
-	// (#4713) Les fonctions plates d'arme prennent l'ARME EN PREMIER dès qu'elle est précisée
+	// Les fonctions plates d'arme prennent l'ARME EN PREMIER dès qu'elle est précisée
 	// (getCellsToUseWeapon(weapon, target) ; l'arme équipée dans la version à un argument), là où l'API
 	// objet met la cible d'abord et l'arme en 2e argument optionnel. Ce helper fait la traduction :
 	// réordonnancement, injection de l'arme équipée quand seules des cellules ignorées sont fournies, et
@@ -287,7 +287,7 @@
 	class Entity {
 		constructor(id) { this.id = id; }
 		toString() { return describe(this); }
-		// Genre d'entité (Entity.Type.LEEK/BULB/TURRET/CHEST/MOB), cf #4634. Ne pas
+		// Genre d'entité (Entity.Type.LEEK/BULB/TURRET/CHEST/MOB). Ne pas
 		// confondre avec .type des sous-classes (sous-variante : Bulb.Type.*, etc.).
 		get entityType() { return F.getType(this.id); }
 		get life() { return F.getLife(this.id); }
@@ -476,7 +476,7 @@
 		get id() { return F.getFightID(); },
 		get type() { return F.getFightType(); },
 		get context() { return F.getFightContext(); },
-		// Combat lancé dans un lot (#4779) : même type et même contexte qu'un combat seul.
+		// Combat lancé dans un lot : même type et même contexte qu'un combat seul.
 		get batched() { return F.isBatchFight(); },
 		get boss() { return F.getFightBoss(); },
 		get winner() { return F.getWinner(); },
