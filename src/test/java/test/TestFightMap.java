@@ -61,8 +61,9 @@ public class TestFightMap {
 	}
 
 	/**
-	 * getRandomCell ne rend jamais une case prise : quand ses tirages échouent tous, la première
-	 * case libre (dans la bande demandée d'abord), et null si la carte n'en a plus aucune.
+	 * getRandomCell ne rend jamais une case prise : null quand ses tirages échouent tous.
+	 * firstAvailableCell, le repli du placement, prend une case libre de la bande demandée, sinon
+	 * de toute la carte.
 	 */
 	@Test
 	public void randomCellIsAlwaysFree() throws Exception {
@@ -74,14 +75,19 @@ public class TestFightMap {
 		Cell left = map.getCell(0), right = map.getCell(15);
 		left.setWalkable(true);
 		right.setWalkable(true);
-		Assert.assertSame(left, map.getRandomCell(state, 1));
-		Assert.assertSame(right, map.getRandomCell(state, 4));
-		Assert.assertTrue(map.getRandomCell(state) == left || map.getRandomCell(state) == right);
+		Assert.assertSame(left, map.firstAvailableCell(1));
+		Assert.assertSame(right, map.firstAvailableCell(4));
+		Assert.assertSame(left, map.firstAvailableCell(null));
+		var drawn = map.getRandomCell(state);
+		Assert.assertTrue(drawn == null || drawn == left || drawn == right);
+		drawn = map.getRandomCell(state, 4);
+		Assert.assertTrue(drawn == null || drawn == right);
 		map.setEntity(new Leek(1, "A"), left);
-		Assert.assertSame("bande pleine : une case libre ailleurs", right, map.getRandomCell(state, 1));
+		Assert.assertSame("bande pleine : une case libre ailleurs", right, map.firstAvailableCell(1));
+		Assert.assertNull(map.getRandomCell(state, 1));
 		map.setEntity(new Leek(2, "B"), right);
 		Assert.assertNull(map.getRandomCell(state));
-		Assert.assertNull(map.getRandomCell(state, 4));
+		Assert.assertNull(map.firstAvailableCell(null));
 	}
 
 	/** La hauteur du rapport de combat est celle de la carte, pas sa largeur. */

@@ -180,6 +180,7 @@ public class Map {
 					for (Entity l : teams.get(t).getEntities()) {
 
 						Cell c;
+						Integer part = null;
 						if (state.getType() == State.TYPE_BATTLE_ROYALE) { // BR : random
 
 							c = map.getRandomCell(state);
@@ -199,9 +200,13 @@ public class Map {
 								boolean team1HasCells = teams.size() > 1 && state.getTeamEntities(1).stream().anyMatch(e -> e.getCell() != null);
 								c = (team0HasCells && team1HasCells) ? map.getCellEqualDistance(state) : map.getRandomCell(state);
 							} else {
-								c = map.getRandomCell(state, t == 0 ? 1 : 4);
+								part = t == 0 ? 1 : 4;
+								c = map.getRandomCell(state, part);
 							}
 						}
+						// Tirages tous tombés sur une case prise : une case libre plutôt que deux
+						// entités sur la même case
+						if (c == null || !c.available(map)) c = map.firstAvailableCell(part);
 						if (c == null) continue;
 
 						map.setEntity(l, c);
@@ -493,51 +498,43 @@ public class Map {
 	}
 
 	/**
-	 * Case libre tirée au hasard, null si la carte n'en a aucune. Au plus 66 tirages (la borne haute
-	 * de getInt est incluse : nb_cells, hors carte, est retiré) ; s'ils tombent tous sur une case
-	 * prise, la première case libre en partant du dernier tirage. Les tirages restent ceux d'avant
-	 * le repli, pour que les combats déjà joués se rejouent à l'identique.
+	 * Case libre tirée au hasard, en au plus 66 tirages (la borne haute de getInt est incluse :
+	 * nb_cells, hors carte, est retiré) ; null s'ils tombent tous sur une case prise.
 	 */
 	public Cell getRandomCell(State state) {
-		int id = 0;
 		for (int nb = 0; nb <= 65; nb++) {
-			id = state.getRandom().getInt(0, nb_cells);
-			var cell = getCell(id);
+			var cell = getCell(state.getRandom().getInt(0, nb_cells));
 			if (cell != null && cell.available(this)) return cell;
-		}
-		return firstAvailableCell(id, null);
-	}
-
-	/** Comme getRandomCell(state), dans la bande `part` (1 à 4) de la largeur de la carte, puis sur toute la carte. */
-	public Cell getRandomCell(State state, int part) {
-		int id = 0;
-		for (int nb = 0; nb <= 65; nb++) {
-			id = randomCellIdInPart(state, part);
-			var cell = getCell(id);
-			if (cell != null && cell.available(this)) return cell;
-		}
-		var cell = firstAvailableCell(id, part);
-		return cell != null ? cell : firstAvailableCell(id, null);
-	}
-
-	private int randomCellIdInPart(State state, int part) {
-		int y = state.getRandom().getInt(0, height - 1);
-		int x = state.getRandom().getInt(0, width / 4);
-		return y * (width * 2 - 1) + (part - 1) * width / 4 + x;
-	}
-
-	/** Première case libre à partir de `from` (en boucle), dans la bande `part` si non null. */
-	private Cell firstAvailableCell(int from, Integer part) {
-		int start = Math.floorMod(from, nb_cells);
-		for (int i = 0; i < nb_cells; i++) {
-			int id = (start + i) % nb_cells;
-			var cell = getCell(id);
-			if (cell != null && cell.available(this) && (part == null || inPart(id, part))) return cell;
 		}
 		return null;
 	}
 
-	/** La case `id` est-elle une de celles que randomCellIdInPart peut tirer. */
+	/** Comme getRandomCell(state), dans la bande `part` (1 à 4) de la largeur de la carte. */
+	public Cell getRandomCell(State state, int part) {
+		for (int nb = 0; nb <= 65; nb++) {
+			int y = state.getRandom().getInt(0, height - 1);
+			int x = state.getRandom().getInt(0, width / 4);
+			var cell = getCell(y * (width * 2 - 1) + (part - 1) * width / 4 + x);
+			if (cell != null && cell.available(this)) return cell;
+		}
+		return null;
+	}
+
+	/**
+	 * Première case libre de la carte, sans tirage : dans la bande `part` de getRandomCell si
+	 * possible (null : toute la carte). Null si la carte n'en a plus aucune.
+	 */
+	public Cell firstAvailableCell(Integer part) {
+		Cell any = null;
+		for (var cell : cells) {
+			if (!cell.available(this)) continue;
+			if (part == null || inPart(cell.getId(), part)) return cell;
+			if (any == null) any = cell;
+		}
+		return any;
+	}
+
+	/** La case `id` est-elle une de celles que getRandomCell(state, part) peut tirer. */
 	private boolean inPart(int id, int part) {
 		int row = width * 2 - 1;
 		int x = id % row - (part - 1) * width / 4;
