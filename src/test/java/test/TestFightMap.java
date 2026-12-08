@@ -60,6 +60,40 @@ public class TestFightMap {
 		}
 	}
 
+	/**
+	 * getRandomCell ne rend jamais une case prise : quand ses tirages échouent tous, la première
+	 * case libre (dans la bande demandée d'abord), et null si la carte n'en a plus aucune.
+	 */
+	@Test
+	public void randomCellIsAlwaysFree() throws Exception {
+		var state = new com.leekwars.generator.state.State();
+		state.seed(7);
+		Map map = new Map(18, 18);
+		for (Cell c : map.getCells()) c.setWalkable(false);
+		// Ids 0 et 15 : la première ligne des bandes 1 et 4 (x de 0 à width / 4 à partir de (part - 1) * width / 4)
+		Cell left = map.getCell(0), right = map.getCell(15);
+		left.setWalkable(true);
+		right.setWalkable(true);
+		Assert.assertSame(left, map.getRandomCell(state, 1));
+		Assert.assertSame(right, map.getRandomCell(state, 4));
+		Assert.assertTrue(map.getRandomCell(state) == left || map.getRandomCell(state) == right);
+		map.setEntity(new Leek(1, "A"), left);
+		Assert.assertSame("bande pleine : une case libre ailleurs", right, map.getRandomCell(state, 1));
+		map.setEntity(new Leek(2, "B"), right);
+		Assert.assertNull(map.getRandomCell(state));
+		Assert.assertNull(map.getRandomCell(state, 4));
+	}
+
+	/** La hauteur du rapport de combat est celle de la carte, pas sa largeur. */
+	@Test
+	public void reportCarriesTheMapHeight() throws Exception {
+		var actions = new com.leekwars.generator.action.Actions();
+		actions.addMap(new Map(20, 12));
+		var json = actions.toJSON().get("map");
+		Assert.assertEquals(20, json.get("width").asInt());
+		Assert.assertEquals(12, json.get("height").asInt());
+	}
+
 	/** L'entité d'une case : celle de cette carte (ou d'une copie, qui partage ses cases), jamais une autre. */
 	@Test
 	public void entityOnlyOnTheMapsOwnCells() throws Exception {

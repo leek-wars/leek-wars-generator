@@ -614,6 +614,19 @@ public class State {
 	// de garde de non-réentrance : un réveil ne peut pas en déclencher un autre.
 	private Entity awakeningPlant = null;
 
+	// Cases parcourues par les recherches de chemin faites pendant un réveil de plante : son IA
+	// les paie elle-même, elles ne comptent pas dans les recherches de l'entité qui marche.
+	private long plantSearchedCells = 0;
+
+	/**
+	 * Cases parcourues par les recherches de chemin du combat (Map#getSearchedCells), sans
+	 * celles des réveils de plante. Les fonctions de déplacement facturent la différence
+	 * entre deux relevés.
+	 */
+	public long getSearchedCells() {
+		return map.getSearchedCells() - plantSearchedCells;
+	}
+
 	public void setPlantAwakening(PlantAwakening awakening) {
 		this.plantAwakening = awakening;
 	}
@@ -659,8 +672,9 @@ public class State {
 		return id >= 0 && id < entitiesById.length ? entitiesById[id] : null;
 	}
 
+	/** Un id hors des entiers 32 bits ne désigne aucune entité (pas l'id tronqué). */
 	public Entity getEntity(long id) {
-		return getEntity((int) id);
+		return id >= 0 && id < entitiesById.length ? entitiesById[(int) id] : null;
 	}
 
 	private void putEntity(int id, Entity entity) {
@@ -1084,9 +1098,11 @@ public class State {
 
 			awakeningPlant = plant;
 			plant.setAwakeningTrigger(trigger);
+			long searched = getSearchedCells();
 			try {
 				plantAwakening.run(plant, trigger);
 			} finally {
+				plantSearchedCells += getSearchedCells() - searched;
 				awakeningPlant = null;
 				plant.setAwakeningTrigger(null);
 			}

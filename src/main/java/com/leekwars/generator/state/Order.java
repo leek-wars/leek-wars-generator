@@ -85,6 +85,7 @@ public class Order {
 	}
 
 	public Entity getNextPlayer() {
+		if (leeks.isEmpty()) return null;
 		return leeks.get((position + 1) % leeks.size());
 	}
 

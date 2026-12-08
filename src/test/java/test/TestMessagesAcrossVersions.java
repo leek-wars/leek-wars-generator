@@ -97,4 +97,50 @@ public class TestMessagesAcrossVersions extends FightTestBase {
 
 		Assert.assertEquals("1", receiver.getRegister("r"));
 	}
+
+	@Test
+	public void mapKeysAreCopied() throws Exception {
+		// Une clé tableau est copiée comme les valeurs : le lecteur qui la modifie ne touche pas
+		// celle de l'expéditeur
+		attachAI(sender, 4, "global key = null;\n"
+			+ "if (key == null) { key = [1]; sendTo(getNearestEnemy(), 1, [key: 'v']); }\n"
+			+ "setRegister('s', '' + count(key));");
+		attachAI(receiver, 4, "for (var m in getMessages()) {\n"
+			+ "  for (var k : var v in m[2]) { push(k, 9); setRegister('r', '' + count(k)); }\n"
+			+ "}");
+		runFight();
+
+		Assert.assertEquals("2", receiver.getRegister("r"));
+		Assert.assertEquals("1", sender.getRegister("s"));
+	}
+
+	@Test
+	public void classInstanceFieldsAreCopied() throws Exception {
+		// Même IA des deux côtés : chacune a la classe, l'instance reçue est une copie dont les
+		// champs ne sont pas ceux de l'expéditeur
+		var file = newAIFile("class Plan { a = [1] }\n"
+			+ "global plan = null;\n"
+			+ "if (plan == null) { plan = new Plan(); sendTo(getNearestEnemy(), 1, plan); }\n"
+			+ "for (var m in getMessages()) { var p = m[2]; if (p instanceof Plan) push(p.a, 9); }\n"
+			+ "setRegister('s', '' + count(plan.a));", 1, 4);
+		attachAI(sender, file);
+		attachAI(receiver, file);
+		runFight();
+
+		Assert.assertEquals("1", sender.getRegister("s"));
+		Assert.assertEquals("1", receiver.getRegister("s"));
+	}
+
+	@Test
+	public void idsOutsideIntRangeDesignateNobody() throws Exception {
+		// 2^32 + son id ne désigne pas soi-même (ni personne) ; un auteur réel se lit comme un entier
+		attachAI(sender, 4, "setRegister('s', '' + sendTo(getEntity() + 4294967296, 1, 1) + ','\n"
+			+ "  + sendTo(getNearestEnemy() + 4294967296, 1, 1) + ','\n"
+			+ "  + getMessageAuthor([1.5, 2.5, 3]) + ',' + getMessageType([1.5, 2.5, 3]) + ','\n"
+			+ "  + getLeekID(getEntity() + 4294967296));");
+		attachAI(receiver, 4, "");
+		runFight();
+
+		Assert.assertEquals("false,false,1,2,null", sender.getRegister("s"));
+	}
 }

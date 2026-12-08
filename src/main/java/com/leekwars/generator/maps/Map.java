@@ -492,28 +492,56 @@ public class Map {
 		}
 	}
 
+	/**
+	 * Case libre tirée au hasard, null si la carte n'en a aucune. Au plus 66 tirages (la borne haute
+	 * de getInt est incluse : nb_cells, hors carte, est retiré) ; s'ils tombent tous sur une case
+	 * prise, la première case libre en partant du dernier tirage. Les tirages restent ceux d'avant
+	 * le repli, pour que les combats déjà joués se rejouent à l'identique.
+	 */
 	public Cell getRandomCell(State state) {
-		Cell retour = null;
-		int nb = 0;
-		while (retour == null || !retour.available(this)) {
-			retour = getCell(state.getRandom().getInt(0, nb_cells));
-			if (nb++ > 64) break;
+		int id = 0;
+		for (int nb = 0; nb <= 65; nb++) {
+			id = state.getRandom().getInt(0, nb_cells);
+			var cell = getCell(id);
+			if (cell != null && cell.available(this)) return cell;
 		}
-		return retour;
+		return firstAvailableCell(id, null);
 	}
 
+	/** Comme getRandomCell(state), dans la bande `part` (1 à 4) de la largeur de la carte, puis sur toute la carte. */
 	public Cell getRandomCell(State state, int part) {
-		Cell retour = null;
-		int nb = 0;
-		while (retour == null || !retour.available(this)) {
-			int y = state.getRandom().getInt(0, height - 1);
-			int x = state.getRandom().getInt(0, width / 4);
-			int cellid = y * (width * 2 - 1);
-			cellid += (part - 1) * width / 4 + x;
-			retour = getCell(cellid);
-			if (nb++ > 64) break;
+		int id = 0;
+		for (int nb = 0; nb <= 65; nb++) {
+			id = randomCellIdInPart(state, part);
+			var cell = getCell(id);
+			if (cell != null && cell.available(this)) return cell;
 		}
-		return retour;
+		var cell = firstAvailableCell(id, part);
+		return cell != null ? cell : firstAvailableCell(id, null);
+	}
+
+	private int randomCellIdInPart(State state, int part) {
+		int y = state.getRandom().getInt(0, height - 1);
+		int x = state.getRandom().getInt(0, width / 4);
+		return y * (width * 2 - 1) + (part - 1) * width / 4 + x;
+	}
+
+	/** Première case libre à partir de `from` (en boucle), dans la bande `part` si non null. */
+	private Cell firstAvailableCell(int from, Integer part) {
+		int start = Math.floorMod(from, nb_cells);
+		for (int i = 0; i < nb_cells; i++) {
+			int id = (start + i) % nb_cells;
+			var cell = getCell(id);
+			if (cell != null && cell.available(this) && (part == null || inPart(id, part))) return cell;
+		}
+		return null;
+	}
+
+	/** La case `id` est-elle une de celles que randomCellIdInPart peut tirer. */
+	private boolean inPart(int id, int part) {
+		int row = width * 2 - 1;
+		int x = id % row - (part - 1) * width / 4;
+		return id / row <= height - 1 && x >= 0 && x <= width / 4;
 	}
 
 	public Cell getCellEqualDistance(State state) {

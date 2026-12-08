@@ -104,6 +104,27 @@ public class TestPlantAwakeningFight extends FightTestBase {
 	}
 
 	/**
+	 * Les recherches de chemin de l'IA d'une plante réveillée par un déplacement sont payées par
+	 * la plante : le déplacement de l'entité qui entre dans la zone n'en paie que les siennes.
+	 */
+	@Test
+	public void lesRecherchesDeLaPlanteNeSontPasFactureesAuMarcheur() throws Exception {
+		attachAI(leek1, summonChilliNextToMe("", ""
+			+ "if (e != getSummoner() && getRegister('wake_turn') == null) {"
+			+ " for (var k = 0; k < 30; k++) getPath(getCell(), k);"
+			+ " setRegister('wake_turn', '' + getTurn());"
+			+ "}"));
+		attachAI(leek2, "var b = getOperations(); moveToward(getNearestEnemy());"
+			+ " setRegister('move' + getTurn(), '' + (getOperations() - b));");
+		runFight();
+
+		var turn = leek1.getRegister("wake_turn");
+		Assert.assertNotNull("l'ennemi a fini par entrer dans la zone", turn);
+		var cost = Integer.parseInt(leek2.getRegister("move" + turn));
+		Assert.assertTrue("déplacement du marcheur : " + cost + " ops", cost < 10000);
+	}
+
+	/**
 	 * Le rapport doit dire qui agit pendant un réveil. SAY et USE_CHIP ne portent pas
 	 * l'entité qui agit — le client la déduit du dernier LEEK_TURN — et un réveil tombe au
 	 * milieu du tour de quelqu'un d'autre : sans la parenthèse PLANT_AWAKE / PLANT_ASLEEP,

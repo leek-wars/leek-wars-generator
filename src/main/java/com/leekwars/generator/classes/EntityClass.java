@@ -65,8 +65,8 @@ public class EntityClass {
 	 *
 	 * In an anonymous fight (AI tournament, Scenario#anonymous), for entities of another farmer
 	 * (canReadIdentity): getName (leeks only), getAIName and getFarmerName return a pseudonym
-	 * (Pseudonyms : stable for the fight, never null), getFarmerCountry, getFarmerID and getAIID
-	 * return null.
+	 * (Pseudonyms : stable for the fight, never null); getFarmerCountry, getFarmerID, getAIID,
+	 * getLeekID, getTeamID, getTeamName and getCompositionName return null.
 	 */
 	private static Entity resolveStatTarget(EntityAI ai, Object value) {
 		Entity l = resolveEntity(ai, value);
@@ -243,7 +243,7 @@ public class EntityClass {
 				return (long) ai.getEntity().getCell().getId();
 		}
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null && l.getCell() != null)
 				return (long) l.getCell().getId();
 		}
@@ -728,14 +728,8 @@ public class EntityClass {
 	}
 
 	public static String getTeamName(EntityAI ai, Object value) throws LeekRunException {
-		if (value == null)
-			return ai.getEntity().getTeamName();
-		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(ai.integer(value));
-			if (l != null && l.getTeamName() != null)
-				return l.getTeamName();
-		}
-		return null;
+		var l = identityTarget(ai, value);
+		return l == null ? null : l.getTeamName();
 	}
 
 	public static String getCompositionName(EntityAI ai) throws LeekRunException {
@@ -743,14 +737,8 @@ public class EntityClass {
 	}
 
 	public static String getCompositionName(EntityAI ai, Object value) throws LeekRunException {
-		if (value == null)
-			return ai.getEntity().getCompositionName();
-		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(ai.integer(value));
-			if (l != null && l.getCompositionName() != null)
-				return l.getCompositionName();
-		}
-		return null;
+		var l = identityTarget(ai, value);
+		return l == null ? null : l.getCompositionName();
 	}
 
 	public static String getFarmerName(EntityAI ai) throws LeekRunException {
@@ -787,14 +775,8 @@ public class EntityClass {
 	}
 
 	public static Long getTeamID(EntityAI ai, Object value) throws LeekRunException {
-		if (value == null)
-			return (long) ai.getEntity().getTeamId();
-		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
-			if (l != null)
-				return (long) l.getTeamId();
-		}
-		return null;
+		var l = identityTarget(ai, value);
+		return l == null ? null : (long) l.getTeamId();
 	}
 
 	public static LegacyArrayLeekValue getSummons_v1_3(EntityAI ai) throws LeekRunException {
@@ -820,7 +802,7 @@ public class EntityClass {
 		if (value == null)
 			l = ai.getEntity();
 		else if (value instanceof Number n)
-			l = ai.getFight().getEntity(n.intValue());
+			l = ai.getFight().getEntity(n.longValue());
 		if (l == null)
 			return null;
 		var result = new ArrayLeekValue(ai);
@@ -836,7 +818,7 @@ public class EntityClass {
 		if (value == null)
 			l = ai.getEntity();
 		else if (value instanceof Number n)
-			l = ai.getFight().getEntity(n.intValue());
+			l = ai.getFight().getEntity(n.longValue());
 		if (l == null)
 			return null;
 		var result = new LegacyArrayLeekValue(ai);
@@ -855,7 +837,7 @@ public class EntityClass {
 			return (long) ai.getEntity().getType() + 1;
 		}
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null) {
 				return (long) l.getType() + 1;
 			}
@@ -878,7 +860,7 @@ public class EntityClass {
 			return -1L;
 		}
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null) {
 				if (l.getType() == Entity.TYPE_MOB) {
 					return (long) l.getSkin();
@@ -904,7 +886,7 @@ public class EntityClass {
 			return -1L;
 		}
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null) {
 				if (l.getType() == Entity.TYPE_CHEST) {
 					return (long) l.getSkin();
@@ -930,7 +912,7 @@ public class EntityClass {
 			return -1L;
 		}
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null) {
 				if (l.getType() == Entity.TYPE_BULB) {
 					return (long) l.getSkin();
@@ -956,7 +938,7 @@ public class EntityClass {
 			return -1L;
 		}
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null) {
 				if (l.getType() == Entity.TYPE_PLANT) {
 					return (long) l.getSkin();
@@ -975,7 +957,7 @@ public class EntityClass {
 		if (value == null)
 			return ai.getEntity().isSummon();
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null)
 				return l.isSummon();
 		}
@@ -990,7 +972,7 @@ public class EntityClass {
 		if (value == null)
 			return (long) ai.getEntity().getBirthTurn();
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null)
 				return (long) l.getBirthTurn();
 		}
@@ -1058,7 +1040,7 @@ public class EntityClass {
 	private static Entity resolveEntity(EntityAI ai, Object value) {
 		if (value == null) return ai.getEntity();
 		if (!(value instanceof Number n)) return null;
-		return ai.getFight().getEntity(n.intValue());
+		return ai.getFight().getEntity(n.longValue());
 	}
 
 	/**
@@ -1084,7 +1066,7 @@ public class EntityClass {
 		if (value == null)
 			return ai.getEntity().isSummon() ? (long) ai.getEntity().getSummoner().getFId(): -1l;
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null)
 				return l.isSummon() ? (long) l.getSummoner().getFId(): -1l;
 		}
@@ -1099,7 +1081,7 @@ public class EntityClass {
 		if (value == null)
 			return ai.getEntity().hasState(EntityState.STATIC);
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null)
 				return l.hasState(EntityState.STATIC);
 		}
@@ -1111,14 +1093,8 @@ public class EntityClass {
 	}
 
 	public static Long getLeekID(EntityAI ai, Object value) throws LeekRunException {
-		if (value == null)
-			return (long) ai.getEntity().getId();
-		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
-			if (l != null)
-				return (long) l.getId();
-		}
-		return null;
+		var l = identityTarget(ai, value);
+		return l == null ? null : (long) l.getId();
 	}
 
 	public static long getSide(EntityAI ai) throws LeekRunException {
@@ -1129,7 +1105,7 @@ public class EntityClass {
 		if (value == null)
 			return (long) ai.getEntity().getTeam();
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null)
 				return (long) l.getTeam();
 		}
@@ -1153,7 +1129,7 @@ public class EntityClass {
 		if (value == null)
 			return (long) ai.getEntity().getLevel();
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null)
 				return (long) l.getLevel();
 		}
@@ -1168,7 +1144,7 @@ public class EntityClass {
 		if (value == null)
 			return (long) ai.getFight().getOrder().getEntityTurnOrder(ai.getEntity());
 		if (value instanceof Number n) {
-			var l = ai.getFight().getEntity(n.intValue());
+			var l = ai.getFight().getEntity(n.longValue());
 			if (l != null && !l.isDead())
 				return (long) ai.getFight().getOrder().getEntityTurnOrder(l);
 		}

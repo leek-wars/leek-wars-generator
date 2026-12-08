@@ -187,7 +187,7 @@ public class Actions {
 		this.map.set("obstacles", obstacles);
 		this.map.put("type", map.getType());
 		this.map.put("width", map.getWidth());
-		this.map.put("height", map.getWidth());
+		this.map.put("height", map.getHeight());
 		if (map.getPattern() != null) {
 			this.map.set("pattern", map.getPattern());
 		}

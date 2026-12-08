@@ -105,13 +105,13 @@ public class NetworkClass {
 
 	public static long getMessageAuthor(EntityAI ai, GenericArrayLeekValue message) throws LeekRunException {
 		if (message.size() == 3)
-			return (Long) message.get(0);
+			return ai.longint(message.get(0));
 		return 0;
 	}
 
 	public static long getMessageType(EntityAI ai, GenericArrayLeekValue message) throws LeekRunException {
 		if (message.size() == 3)
-			return (Long) message.get(1);
+			return ai.longint(message.get(1));
 		return 0;
 	}
 

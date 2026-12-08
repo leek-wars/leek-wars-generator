@@ -351,15 +351,20 @@ public class FightClass {
 		return life;
 	}
 
+	/** Ordre de jeu vide (avant le premier tour, après la mort de tous) : -1. */
+	private static long fidOrMinusOne(Entity entity) {
+		return entity == null ? -1 : entity.getFId();
+	}
+
 	public static long getNextPlayer(EntityAI ai) {
-		return ai.getFight().getOrder().getNextPlayer().getFId();
+		return fidOrMinusOne(ai.getFight().getOrder().getNextPlayer());
 	}
 
 	public static Long getNextPlayer(EntityAI ai, Object value) {
 		if (value == null)
-			return (long) ai.getFight().getOrder().getNextPlayer().getFId();
+			return fidOrMinusOne(ai.getFight().getOrder().getNextPlayer());
 		if (value instanceof Number) {
-			var entity = ai.getFight().getEntity(((Number) value).intValue());
+			var entity = ai.getFight().getEntity(((Number) value).longValue());
 			if (entity != null) {
 				var next = ai.getFight().getOrder().getNextPlayer(entity);
 				if (next != null) return (long) next.getFId();
@@ -369,14 +374,14 @@ public class FightClass {
 	}
 
 	public static long getPreviousPlayer(EntityAI ai) {
-		return ai.getFight().getOrder().getPreviousPlayer().getFId();
+		return fidOrMinusOne(ai.getFight().getOrder().getPreviousPlayer());
 	}
 
 	public static Long getPreviousPlayer(EntityAI ai, Object value) {
 		if (value == null)
-			return (long) ai.getFight().getOrder().getPreviousPlayer().getFId();
+			return fidOrMinusOne(ai.getFight().getOrder().getPreviousPlayer());
 		if (value instanceof Number) {
-			var entity = ai.getFight().getEntity(((Number) value).intValue());
+			var entity = ai.getFight().getEntity(((Number) value).longValue());
 			if (entity != null) {
 				var prev = ai.getFight().getOrder().getPreviousPlayer(entity);
 				if (prev != null) return (long) prev.getFId();
@@ -398,10 +403,10 @@ public class FightClass {
 		Entity target = null;
 
 		if (value2 == null) {
-			target = ai.getFight().getEntity(ai.integer(value1));
+			target = ai.getFight().getEntity(ai.longint(value1));
 		} else {
 			weapon = Weapons.getWeapon(ai.integer(value1));
-			target = ai.getFight().getEntity(ai.integer(value2));
+			target = ai.getFight().getEntity(ai.longint(value2));
 		}
 		int cell = -1;
 		if (target != null && target.getCell() != null && weapon != null) {
@@ -482,7 +487,7 @@ public class FightClass {
 
 	public static long getCellToUseChip(EntityAI ai, Object chip, Object t, Object value3) throws LeekRunException {
 
-		var target = ai.getFight().getEntity(ai.integer(t));
+		var target = ai.getFight().getEntity(ai.longint(t));
 		int cell = -1;
 		if (target == null)
 			return cell;
@@ -566,7 +571,7 @@ public class FightClass {
 	}
 
 	private static long searchMark(EntityAI ai) {
-		return ai.getState().getMap().getSearchedCells();
+		return ai.getState().getSearchedCells();
 	}
 
 	public static long moveToward(EntityAI ai, long leek_id) throws LeekRunException {
@@ -953,7 +958,7 @@ public class FightClass {
 		if (value == null)
 			return (long) ai.getFight().getOrder().getEntityTurnOrder(ai.getEntity());
 		if (value instanceof Number) {
-			var l = ai.getFight().getEntity(((Number) value).intValue());
+			var l = ai.getFight().getEntity(((Number) value).longValue());
 			if (l != null && !l.isDead())
 				return (long) ai.getFight().getOrder().getEntityTurnOrder(l);
 		}
@@ -990,10 +995,10 @@ public class FightClass {
 		Entity target = null;
 
 		if (value2 == null) {
-			target = ai.getFight().getEntity(ai.integer(value1));
+			target = ai.getFight().getEntity(ai.longint(value1));
 		} else {
 			weapon = Weapons.getWeapon(ai.integer(value1));
-			target = ai.getFight().getEntity(ai.integer(value2));
+			target = ai.getFight().getEntity(ai.longint(value2));
 		}
 		if (target == null || target.getCell() == null || weapon == null || ai.getEntity().getCell() == null)
 			return null;
@@ -1017,10 +1022,10 @@ public class FightClass {
 		Entity target = null;
 
 		if (value2 == null) {
-			target = ai.getFight().getEntity(ai.integer(value1));
+			target = ai.getFight().getEntity(ai.longint(value1));
 		} else {
 			weapon = Weapons.getWeapon(ai.integer(value1));
-			target = ai.getFight().getEntity(ai.integer(value2));
+			target = ai.getFight().getEntity(ai.longint(value2));
 		}
 		if (target == null || target.getCell() == null || weapon == null || ai.getEntity().getCell() == null)
 			return null;
@@ -1140,7 +1145,7 @@ public class FightClass {
 	 */
 	public static LegacyArrayLeekValue getCellsToUseChip_v1_3(EntityAI ai, long chip_id, long target_leek_id, Object value3) throws LeekRunException {
 
-		var target = ai.getFight().getEntity(ai.integer(target_leek_id));
+		var target = ai.getFight().getEntity(ai.longint(target_leek_id));
 		// On récupère le sort
 		Chip template = Chips.getChip(ai.integer(chip_id));
 		if (target == null || target.getCell() == null || template == null || ai.getEntity().getCell() == null)
@@ -1165,7 +1170,7 @@ public class FightClass {
 
 	public static ArrayLeekValue getCellsToUseChip(EntityAI ai, long chip_id, long target_leek_id, Object value3) throws LeekRunException {
 
-		var target = ai.getFight().getEntity(ai.integer(target_leek_id));
+		var target = ai.getFight().getEntity(ai.longint(target_leek_id));
 		// On récupère le sort
 		Chip template = Chips.getChip(ai.integer(chip_id));
 		if (target == null || target.getCell() == null || template == null || ai.getEntity().getCell() == null)
@@ -1604,7 +1609,7 @@ public class FightClass {
 	/** Case de l'entité `entity`, null si elle est null, inconnue ou hors de la carte. */
 	private static Cell entityCell(EntityAI ai, Object entity) throws LeekRunException {
 		if (entity == null) return null;
-		var target = ai.getFight().getEntity(ai.integer(entity));
+		var target = ai.getFight().getEntity(ai.longint(entity));
 		return target == null ? null : target.getCell();
 	}
 

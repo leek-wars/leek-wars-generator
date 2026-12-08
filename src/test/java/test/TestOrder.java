@@ -25,6 +25,13 @@ public class TestOrder {
 	}
 
 	@Test
+	public void emptyOrderHasNoNextPlayer() {
+		Order order = new Order();
+		Assert.assertNull(order.getNextPlayer());
+		Assert.assertNull(order.getPreviousPlayer());
+	}
+
+	@Test
 	public void orderTest() {
 		// Test de l'ordre de jeu
 		Order order = new Order();

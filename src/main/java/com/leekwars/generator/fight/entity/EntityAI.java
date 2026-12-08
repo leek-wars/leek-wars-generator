@@ -1,6 +1,7 @@
 package com.leekwars.generator.fight.entity;
 
 import java.io.FileNotFoundException;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collection;
@@ -85,9 +86,8 @@ public class EntityAI extends AI {
 		 * tableaux sont convertis vers ceux de l'IA qui copie, sans quoi ses fonctions les
 		 * refusent (« Array (V4+) » attendu). Un tableau LS1-3 devient un Array en LS4+, ou une
 		 * Map si ses clés ne sont pas 0, 1, 2… ; un Array ou une Map devient un tableau LS1-3.
-		 * Restent partagées : les clés de map, et les champs d'une instance de classe, copiée sur un
-		 * niveau par une IA qui a sa classe (son constructeur de copie est dans cette IA) et passée
-		 * telle quelle sinon.
+		 * Une instance de classe est copiée, champs compris, par une IA qui a sa classe (son
+		 * constructeur de copie est dans cette IA), et passée telle quelle sinon.
 		 */
 		public static Object copy(EntityAI ai, Object value) throws LeekRunException {
 			if (value == null || value instanceof Number || value instanceof Boolean || value instanceof String) {
@@ -147,7 +147,7 @@ public class EntityAI extends AI {
 				}
 				var result = new MapLeekValue(ai);
 				copies.put(value, result);
-				for (var e : map.entrySet()) result.set(ai, e.getKey(), copy(ai, e.getValue(), copies));
+				for (var e : map.entrySet()) result.set(ai, copy(ai, e.getKey(), copies), copy(ai, e.getValue(), copies));
 				return result;
 			}
 			if (value instanceof SetLeekValue set) {
@@ -167,7 +167,17 @@ public class EntityAI extends AI {
 				var owner = instance.getClass().getEnclosingClass();
 				if (owner == null || !owner.isInstance(ai.userClassOwner(instance.getClass()))) return instance;
 				var result = LeekOperations.clone(ai, instance);
+				if (result == null) return null;
 				copies.put(value, result);
+				// Le constructeur de copie au niveau 1 garde les champs par référence
+				for (var field : AI.getFieldsCached(result.getClass())) {
+					if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) continue;
+					try {
+						field.set(result, copy(ai, field.get(result), copies));
+					} catch (IllegalAccessException e) {
+						throw new IllegalStateException(e);
+					}
+				}
 				return result;
 			}
 			return value;
@@ -645,7 +655,7 @@ public class EntityAI extends AI {
 			// IllegalArgumentException
 			if (e instanceof IllegalArgumentException) {
 				// Erreur de sort() incohérent : erreur utilisateur
-				if (e.getMessage().equals("Comparison method violates its general contract!")) {
+				if ("Comparison method violates its general contract!".equals(e.getMessage())) {
 					fight.getState().statistics.error(mEntity);
 					fight.log(new ActionAIError(mEntity));
 					addSystemLog(LeekLog.ERROR, Error.AI_INTERRUPTED, new String[] { e.getMessage() }, e.getStackTrace());
