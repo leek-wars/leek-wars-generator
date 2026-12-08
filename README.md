@@ -2,79 +2,148 @@
 
 [![CI](https://github.com/leek-wars/leek-wars-generator/actions/workflows/build.yml/badge.svg)](https://github.com/leek-wars/leek-wars-generator/actions/workflows/build.yml)
 
-Leek Wars fight generator using [leekscript](https://github.com/leek-wars/leekscript) language.
+The fight engine of [Leek Wars](https://leekwars.com): it checks the players' AIs and plays
+fights between them. AIs are written in [LeekScript](https://github.com/leek-wars/leekscript)
+(a submodule of this repository), JavaScript, TypeScript or Python.
+
+The `master` branches of this repository and of leekscript are what the game servers run: a
+fight played locally from `master` follows the same rules as on leekwars.com. Tags (`v3.06`…)
+mark the game updates.
+
+## Platforms
+
+| | LeekScript AIs | JavaScript, TypeScript, Python AIs |
+|---|---|---|
+| Linux x86-64 | yes | yes |
+| macOS, Windows, Linux ARM | yes | no (use Docker, below) |
+| Docker | yes | yes (`linux/amd64` image, emulated on Apple Silicon) |
+
+JavaScript, TypeScript and Python AIs run in a GraalVM native library built for linux-amd64
+only ([leek-wars-graal-isolate](https://github.com/leek-wars/leek-wars-graal-isolate)).
 
 ## Requirements
-- Java 25 (OpenJDK or Amazon Corretto)
-- Gradle 9.x
-- `sh`, `curl` and `sha256sum` (or `shasum`) for `libs/fetch-isolate.sh`
+
+- Java 25, a JDK (LeekScript AIs are compiled with `javac`)
+- Gradle 9.x, or the wrapper `./gradlew`
+- `sh`, `curl` and `sha256sum` (or `shasum`) for `libs/fetch-isolate.sh` (on Windows: Git Bash or WSL)
+
+## Get the sources
+
+```sh
+git clone --filter=blob:none https://github.com/leek-wars/leek-wars-generator
+cd leek-wars-generator
+git submodule update --init --recursive
+```
+
+`--filter=blob:none` skips the history of large files (an old 59 MB binary). With an older
+clone whose submodule still points to `git@github.com:`, run `git submodule sync` first.
 
 ## Build
-L'**image isolate** (lib native GraalVM des IA JavaScript / Python, linux-amd64, 127 Mo) n'est
-pas commitée, mais le build l'embarque, même pour des IA LeekScript seulement :
-```
-sh libs/fetch-isolate.sh    # release publique épinglée par libs/isolate-image.txt, sha256 vérifié
-gradle jar
-```
 
-## Test
-```
-gradle test
-```
-
-## AI analysis task
-```
-java -jar generator.jar --analyze test/ai/basic.leek
-```
-![Fight generation task](https://github.com/leek-wars/leek-wars-generator-v1/blob/master/doc/compilation_task.svg)
-
-## Fight generation task
-```
-java -jar generator.jar test/scenario/scenario1.json
-```
-
-![Fight generation task](https://github.com/leek-wars/leek-wars-generator-v1/blob/master/doc/fight_task.svg)
-
-## Tester une IA en local
-
-Deux façons : Docker, ou Java directement.
-
-### Docker (rien à installer côté Java)
-
-Le `Dockerfile` récupère l'isolate **prébuilt** (release publique) et compile le
-générateur — **seul le Java est compilé, jamais GraalVM** (le build lourd de l'image
-isolate n'est pas rejoué) :
+The isolate image (native library of the JavaScript and Python engines, 127 MB) is not in the
+repository: `fetch-isolate.sh` downloads the release pinned in `libs/isolate-image.txt` and checks
+its sha256. The jar embeds it, even for LeekScript only.
 
 ```sh
-git clone https://github.com/leek-wars/leek-wars-generator && cd leek-wars-generator
-git submodule update --init --recursive
+sh libs/fetch-isolate.sh
+./gradlew jar          # builds generator.jar
+./gradlew :test        # tests (a few minutes)
+```
+
+## Command line
+
+```sh
+java -jar generator.jar test/scenario/scenario1.json                 # play a fight, print its report (JSON)
+java -jar generator.jar --analyze test/ai/basic.leek test/ai/basic.js # check AIs, print their problems (JSON)
+java -jar generator.jar --test --root=my_ais util/test/heap.test.leek # run LeekScript test modules
+java -jar generator.jar --help
+```
+
+| Option | |
+|---|---|
+| `--analyze` | check the given AIs (`.leek`, `.js`, `.mjs`, `.ts`, `.py`) instead of playing a fight |
+| `--test` | run LeekScript test modules (`*.test.leek`), paths relative to `--root` |
+| `--root=<dir>` | root folder of the test modules |
+| `--nocache` | do not read nor write the compiled AI cache |
+| `--verbose` | log progress on stderr |
+
+Only the result (JSON) goes to stdout; messages and errors go to stderr. Exit code: 0 if
+everything is fine, 1 if an AI has errors or the fight failed, 2 for a bad command line.
+
+Paths of AIs (in a scenario or after `--analyze`) are read from the current folder, otherwise
+from the folder of the scenario; absolute paths work too. Includes and imports stay inside the
+folder that contains all the AIs (or the current folder, when they are all in it).
+
+The game data (`data/*.json`: weapons, chips, summons, components) is read from the current
+folder, or from `data/` next to `generator.jar`.
+
+Compiled LeekScript AIs are cached in the user cache folder: `$XDG_CACHE_HOME/leekwars-generator`,
+`~/.cache/leekwars-generator` (Linux), `~/Library/Caches/leekwars-generator` (macOS) or
+`%LOCALAPPDATA%\leekwars-generator` (Windows). Delete it to free space.
+
+## Docker
+
+The image contains the generator, its isolate and the game data: nothing else to install.
+
+```sh
 docker build -t leek-wars-generator .
 
-# IA LeekScript, JavaScript OU Python : monte le dossier courant sur /ai
-docker run --rm -v "$PWD":/ai leek-wars-generator --analyze /ai/mon_ia.js
-docker run --rm -v "$PWD":/ai leek-wars-generator /ai/scenario.json
+# The current folder, read-only, on /ai
+docker run --rm -v "$PWD":/ai:ro leek-wars-generator --analyze /ai/my_ai.js
+docker run --rm -v "$PWD":/ai:ro leek-wars-generator /ai/scenario.json
 ```
 
-> La CI produit aussi une image `ghcr.io/leek-wars/leek-wars-generator`. Selon la
-> politique de l'organisation, elle peut n'être accessible qu'après `docker login ghcr.io` ;
-> le `docker build` ci-dessus, lui, marche pour tout le monde sans authentification.
+The CI also publishes `ghcr.io/leek-wars/leek-wars-generator` (tags `latest` and `sha-<commit>`,
+built from `master`). Depending on the organization settings, pulling it may need
+`docker login ghcr.io`; `docker build` above always works.
 
-### En Java, sans Docker
+## Scenario format
 
-Après le [Build](#build) :
+A fight is described by a JSON file: see `test/scenario/scenario1.json` (LeekScript, 2 against 2)
+and `test/scenario/polyglot.json` (JavaScript against Python).
 
-```sh
-java -jar generator.jar mon_scenario.json      # les IA .js / .py sont détectées par extension
-```
+| Field | | |
+|---|---|---|
+| `farmers` | required | `[{ "id", "name", "country" }]`, the players |
+| `teams` | required | `[{ "id", "name" }]` |
+| `entities` | required | one array of entities per team, `[[team 1…], [team 2…]]` |
+| `random_seed` | | seed of the fight: same seed, same fight. Random if absent (printed on stderr) |
+| `max_turns` | | 64 by default |
+| `map` | | custom map: `{ "obstacles": { "<cell>": true, … }, "team1": [cells], "team2": [cells] }`, the starting cells of each team (a list of cells is also accepted for `obstacles`) |
+| `type` | | fight type: 0 solo, 1 farmer, 2 team, 5 war, 7 colossus |
+| `context` | | 0 test, 1 challenge, 2 garden, 3 tournament |
+| `boss`, `fight_id` | | boss number, fight id (as seen by the AIs) |
+| `draw_check_life` | | on a draw, the leek with the most life wins |
+| `loadouts` | | `false`: imposed leeks, `setLoadout()` refused (AI tournaments) |
+| `anonymous` | | `true`: AIs cannot see the names, farmers and AIs of the other players |
 
-L'image isolate se rebuild aussi soi-même (build lourd) : voir
-[leek-wars-graal-isolate](https://github.com/leek-wars/leek-wars-graal-isolate).
+An entity is a leek:
 
-### Format de scénario
+| Field | | |
+|---|---|---|
+| `name` | required | |
+| `id`, `farmer`, `team` | | `farmer` and `team` refer to the arrays above |
+| `ai` | | path of its AI (`.leek`, `.js`, `.mjs`, `.ts`, `.py`); no AI: the leek passes its turns |
+| `level`, `life`, `tp`, `mp`, `strength` | required | |
+| `agility`, `frequency`, `wisdom`, `resistance`, `science`, `magic`, `cores`, `ram` | | |
+| `weapons` | | item ids, e.g. `37` (pistol): `jq -r 'to_entries[] \| "\(.value.item) \(.value.name)"' data/weapons.json` |
+| `chips` | | chip ids: `jq -r 'to_entries[] \| "\(.key) \(.value.name)"' data/chips.json` |
+| `cell` | | starting cell, used only with a custom `map` that has an `id` |
 
-Un combat local est décrit par un JSON (fermiers, équipes, entités avec leur IA/arme/puces,
-carte, seed…). Voir `test/scenario/scenario1.json` pour un exemple 2v2 complet ; le champ
-`ai` de chaque entité pointe un fichier `.leek`, `.js` ou `.py`.
+### Unreleased LeekScript version
 
-## Credits
-Developed by Dawyde & Pilow © 2012-2026
+`// @version:5` is reserved to the farmers listed in the environment variable
+`LEEKSCRIPT_UNRELEASED_FARMERS` (ids separated by commas, `1` by default).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+![AI analysis task](doc/compilation_task.svg)
+
+![Fight generation task](doc/fight_task.svg)
+
+## License
+
+[MIT](LICENSE), see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) for the bundled components.
+Developed by Dawyde & Pilow © 2012-2026.
