@@ -1,0 +1,71 @@
+{
+	"farmers": [
+		{
+			"id": 1,
+			"name": "Pilow",
+			"country": "fr"
+		},
+		{
+			"id": 2,
+			"name": "Dawyde",
+			"country": "fr"
+		}
+	],
+	"teams": [
+		{
+			"id": 1,
+			"name": "DoT"
+		},
+		{
+			"id": 2,
+			"name": "Polytech"
+		}
+	],
+	"random_seed": 42,
+	"max_turns": 20,
+	"entities": [
+		[
+			{
+				"id": 12,
+				"ai": "test/ai/basic.js",
+				"name": "Patrick",
+				"type": 1,
+				"farmer": 1,
+				"team": 1,
+				"level": 301,
+				"life": 5000,
+				"strength": 500,
+				"cores": 10,
+				"tp": 20,
+				"mp": 6,
+				"weapons": [
+					37,
+					47
+				],
+				"chips": [
+					29
+				]
+			}
+		],
+		[
+			{
+				"id": 59,
+				"ai": "test/ai/basic.py",
+				"name": "Boss",
+				"type": 1,
+				"farmer": 2,
+				"team": 2,
+				"level": 301,
+				"life": 5000,
+				"strength": 500,
+				"cores": 10,
+				"tp": 20,
+				"mp": 6,
+				"weapons": [
+					37
+				],
+				"chips": []
+			}
+		]
+	]
+}
