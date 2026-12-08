@@ -1,6 +1,7 @@
 package com.leekwars.generator.fight.entity;
 
 import java.io.FileNotFoundException;
+import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -169,12 +170,11 @@ public class EntityAI extends AI {
 				var owner = instance.getClass().getEnclosingClass();
 				if (owner == null || !owner.isInstance(ai.userClassOwner(instance.getClass()))) {
 					// Le lecteur n'a pas la classe : un objet anonyme de tous ses champs
-					var fields = AI.getFieldsCached(instance.getClass());
+					var fields = INSTANCE_FIELDS.get(instance.getClass());
 					ai.ops(1 + fields.length);
 					var result = new ObjectLeekValue(ai, ai.objectClass);
 					copies.put(value, result);
 					for (var field : fields) {
-						if (Modifier.isStatic(field.getModifiers())) continue;
 						result.addField(ai, field.getName(), copy(ai, fieldValue(field, instance), copies), AccessLevel.PUBLIC, false);
 					}
 					return result;
@@ -183,10 +183,10 @@ public class EntityAI extends AI {
 				if (result == null) return null;
 				copies.put(value, result);
 				// Le constructeur de copie au niveau 1 garde les champs par référence
-				for (var field : AI.getFieldsCached(result.getClass())) {
-					if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) continue;
+				for (var field : INSTANCE_FIELDS.get(result.getClass())) {
+					if (Modifier.isFinal(field.getModifiers())) continue;
 					try {
-						field.set(result, copy(ai, fieldValue(field, result), copies));
+						field.set(result, copy(ai, field.get(result), copies));
 					} catch (IllegalAccessException e) {
 						throw new IllegalStateException(e);
 					}
@@ -196,7 +196,28 @@ public class EntityAI extends AI {
 			return value;
 		}
 
-		private static Object fieldValue(java.lang.reflect.Field field, Object instance) {
+		/**
+		 * Champs d'instance publics d'une classe LeekScript, ceux de la classe mère d'abord, dans
+		 * l'ordre de déclaration : celui des clés de l'objet anonyme, à l'identique d'un combat à
+		 * l'autre (Class#getFields ne garantit pas d'ordre).
+		 */
+		private static final ClassValue<Field[]> INSTANCE_FIELDS = new ClassValue<>() {
+			@Override
+			protected Field[] computeValue(Class<?> clazz) {
+				var fields = new ArrayList<Field>();
+				var hierarchy = new ArrayList<Class<?>>();
+				for (var c = clazz; c != null; c = c.getSuperclass()) hierarchy.add(0, c);
+				for (var c : hierarchy) {
+					for (var field : c.getDeclaredFields()) {
+						int modifiers = field.getModifiers();
+						if (Modifier.isPublic(modifiers) && !Modifier.isStatic(modifiers)) fields.add(field);
+					}
+				}
+				return fields.toArray(new Field[0]);
+			}
+		};
+
+		private static Object fieldValue(Field field, Object instance) {
 			try {
 				return field.get(instance);
 			} catch (IllegalAccessException e) {

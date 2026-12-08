@@ -87,19 +87,20 @@ public class TestMessagesAcrossVersions extends FightTestBase {
 	@Test
 	public void classInstanceReachesAnotherAI() throws Exception {
 		// L'instance d'une classe de l'expéditeur arrive chez un lecteur qui n'a pas cette classe :
-		// un objet anonyme de tous ses champs (privés compris), copiés, sans lien avec l'instance
-		attachAI(sender, 4, "class Plan { x = [1] private y = 2 }\n"
+		// un objet anonyme de tous ses champs, privés compris
+		attachAI(sender, 4, "class Base { x = [1] }\n"
+			+ "class Plan extends Base { private y = 2 }\n"
 			+ "global plan = null;\n"
 			+ "if (plan == null) { plan = new Plan(); sendTo(getNearestEnemy(), 1, [plan]); }\n"
 			+ "setRegister('s', '' + count(plan.x));");
 		attachAI(receiver, 4, "for (var m in getMessages()) {\n"
 			+ "  var p = m[2][0];\n"
-			+ "  if (getRegister('r') == null) setRegister('r', p.x + ',' + p.y + ',' + (p.class == Object));\n"
+			+ "  if (getRegister('r') == null) setRegister('r', p.x + ',' + p.y + ',' + (p.class == Object) + ',' + string(p));\n"
 			+ "  push(p.x, 9);\n"
 			+ "}");
 		runFight();
 
-		Assert.assertEquals("[1],2,true", receiver.getRegister("r"));
+		Assert.assertEquals("[1],2,true,{x: [1], y: 2}", receiver.getRegister("r"));
 		Assert.assertEquals("1", sender.getRegister("s"));
 	}
 
