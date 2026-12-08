@@ -41,6 +41,7 @@ import leekscript.runner.values.GenericArrayLeekValue;
 import leekscript.runner.values.LegacyArrayLeekValue;
 import leekscript.runner.values.MapLeekValue;
 import leekscript.AILog;
+import leekscript.common.AccessLevel;
 import leekscript.common.Error;
 
 public class EntityAI extends AI {
@@ -87,7 +88,8 @@ public class EntityAI extends AI {
 		 * refusent (« Array (V4+) » attendu). Un tableau LS1-3 devient un Array en LS4+, ou une
 		 * Map si ses clés ne sont pas 0, 1, 2… ; un Array ou une Map devient un tableau LS1-3.
 		 * Une instance de classe est copiée, champs compris, par une IA qui a sa classe (son
-		 * constructeur de copie est dans cette IA), et passée telle quelle sinon.
+		 * constructeur de copie est dans cette IA) ; une IA qui ne l'a pas reçoit un objet anonyme
+		 * de tous ses champs, sans ses méthodes.
 		 */
 		public static Object copy(EntityAI ai, Object value) throws LeekRunException {
 			if (value == null || value instanceof Number || value instanceof Boolean || value instanceof String) {
@@ -165,7 +167,18 @@ public class EntityAI extends AI {
 			}
 			if (value instanceof NativeObjectLeekValue instance) {
 				var owner = instance.getClass().getEnclosingClass();
-				if (owner == null || !owner.isInstance(ai.userClassOwner(instance.getClass()))) return instance;
+				if (owner == null || !owner.isInstance(ai.userClassOwner(instance.getClass()))) {
+					// Le lecteur n'a pas la classe : un objet anonyme de tous ses champs
+					var fields = AI.getFieldsCached(instance.getClass());
+					ai.ops(1 + fields.length);
+					var result = new ObjectLeekValue(ai, ai.objectClass);
+					copies.put(value, result);
+					for (var field : fields) {
+						if (Modifier.isStatic(field.getModifiers())) continue;
+						result.addField(ai, field.getName(), copy(ai, fieldValue(field, instance), copies), AccessLevel.PUBLIC, false);
+					}
+					return result;
+				}
 				var result = LeekOperations.clone(ai, instance);
 				if (result == null) return null;
 				copies.put(value, result);
@@ -173,7 +186,7 @@ public class EntityAI extends AI {
 				for (var field : AI.getFieldsCached(result.getClass())) {
 					if (Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) continue;
 					try {
-						field.set(result, copy(ai, field.get(result), copies));
+						field.set(result, copy(ai, fieldValue(field, result), copies));
 					} catch (IllegalAccessException e) {
 						throw new IllegalStateException(e);
 					}
@@ -181,6 +194,14 @@ public class EntityAI extends AI {
 				return result;
 			}
 			return value;
+		}
+
+		private static Object fieldValue(java.lang.reflect.Field field, Object instance) {
+			try {
+				return field.get(instance);
+			} catch (IllegalAccessException e) {
+				throw new IllegalStateException(e);
+			}
 		}
 	}
 
