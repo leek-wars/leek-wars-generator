@@ -14,15 +14,6 @@ public class Order {
 		this.position = 0;
 	}
 
-	public Order(Order order, State state) {
-		this.leeks = new ArrayList<Entity>();
-		this.position = order.position;
-		this.turn = order.turn;   // sans ça, toute COPIE de State repart au tour 1 (getTurn faux)
-		for (var entity : order.leeks) {
-			this.leeks.add(state.getEntity(entity.getFId()));
-		}
-	}
-
 	public void addEntity(Entity leek) {
 		leeks.add(leek);
 	}
@@ -56,7 +47,7 @@ public class Order {
 		// on le laisse tel quel. Le prochain next() repassera à 0 SANS wrap, donc sans
 		// toucher au compteur de tours. L'ancien `turn--` (compensé par un wrap de
 		// next()) faussait la durée si le combat se terminait sur cette mort, et
-		// déclenchait un applyCoolDown() en trop (le wrap parasite). #11545
+		// déclenchait un applyCoolDown() en trop (le wrap parasite).
 	}
 
 	public Entity current() {

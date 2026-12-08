@@ -1,14 +1,5 @@
 package com.leekwars.generator.maps;
 
-import java.awt.BorderLayout;
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.Graphics2D;
-import java.awt.event.KeyEvent;
-import java.awt.event.KeyListener;
-import java.awt.image.BufferedImage;
-import java.io.File;
-import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,11 +7,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-
-import javax.imageio.ImageIO;
-import javax.swing.ImageIcon;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
 
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -252,7 +238,6 @@ public class Map {
 		} else if (custom_map != null && custom_map.has("type")) {
 			map.setType(custom_map.get("type").intValue());
 		}
-		// map.drawMap();
 		return map;
 	}
 
@@ -333,27 +318,6 @@ public class Map {
 			coord[c.getX() - min_x][c.getY() - min_y] = c;
 		}
 		for (Cell c : cells) c.around = computeCellsAround(c);
-	}
-
-	public Map(Map map, State state) {
-		this.id = map.id;
-		this.width = map.width;
-		this.height = map.height;
-		this.nb_cells = map.nb_cells;
-		this.cells = map.cells;
-		this.coord = map.coord;
-		this.min_x = map.min_x;
-		this.max_x = map.max_x;
-		this.min_y = map.min_y;
-		this.max_y = map.max_y;
-		// Les cases sont partagées : leurs marques d'A* viennent des recherches de l'original
-		this.astarRun = map.astarRun;
-		this.entityByCell = new Entity[nb_cells];
-		for (var entry : map.cellByEntity.entrySet()) {
-			var entity = state.getEntity(entry.getKey().getFId());
-			this.cellByEntity.put(entity, entry.getValue());
-			putEntity(entry.getValue(), entity);
-		}
 	}
 
 	public void setEntity(Entity entity, Cell cell) {
@@ -659,88 +623,6 @@ public class Map {
 	}
 
 	private final static int[][] COMPOSANTE_NEIGHBORS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
-
-	public void drawMap() {
-		drawMap(new ArrayList<Cell>());
-	}
-
-	public void drawMap(List<Cell> area) {
-
-		int WIDTH = 1300;
-		int HEIGHT = 1300;
-
-		BufferedImage img = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
-		Graphics2D g2d = (Graphics2D) img.getGraphics();
-		var f = new Font("Roboto", Font.BOLD, 12);
-		g2d.setFont(f);
-		g2d.setBackground(Color.WHITE);
-		g2d.clearRect(0, 0, WIDTH, HEIGHT);
-
-		int larg = WIDTH / (max_x - min_x + 1);
-		int lng = HEIGHT / (max_y - min_y + 1);
-
-		for (int x = 0; x <= (max_x - min_x); x++) {
-			g2d.drawLine(x * larg, 0, x * larg, WIDTH);
-		}
-		for (int y = 0; y <= (max_y - min_y); y++) {
-			g2d.drawLine(0, y * lng, HEIGHT, y * lng);
-		}
-		for (int x = 0; x <= (max_x - min_x); x++) {
-			for (int y = 0; y <= (max_y - min_y); y++) {
-				Cell c = getCell(x + min_x, y + min_y);
-				if (c != null) {
-					var textColor = Color.BLACK;
-					if (c.getPlayer(this) != null) {
-						textColor = Color.WHITE;
-						if (c.getPlayer(this).getTeam() == 0) {
-							g2d.setColor(Color.BLUE);
-						} else {
-							g2d.setColor(Color.RED);
-						}
-					} else if (area.contains(c)) {
-						if (c.available(this)) {
-							g2d.setColor(Color.GREEN);
-						} else {
-							g2d.setColor(Color.ORANGE);
-						}
-					} else if (!c.available(this)) {
-						g2d.setColor(Color.GRAY);
-					} else {
-						g2d.setColor(Color.LIGHT_GRAY);
-					}
-					g2d.fillRect(x * larg + 1, y * lng + 1, larg - 1, lng - 1);
-
-					g2d.setColor(textColor);
-					// g2d.drawString((c.getX() - 17) + "," + c.getY(), x * larg + 2, y * lng + 15);
-					g2d.drawString(c.getId() + " ", x * larg + 6, y * lng + 24);
-					// g2d.drawString(c.getComposante() + "", x * larg + 2, y * lng + 30);
-				}
-			}
-		}
-
-		try {
-			ImageIO.write(img, "png", new File("Img.png"));
-		} catch (IOException e) {
-			e.printStackTrace();
-		}
-
-		JFrame frame = new JFrame("Leek Wars map");
-		frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-		frame.getContentPane().add(new JLabel(new ImageIcon(img)), BorderLayout.CENTER);
-		frame.pack();
-		frame.setLocationRelativeTo(null);
-		frame.setVisible(true);
-		frame.addKeyListener(new KeyListener() {
-			@Override
-			public void keyPressed(KeyEvent arg0) {
-				System.exit(0);
-			}
-			@Override
-			public void keyReleased(KeyEvent arg0) {}
-			@Override
-			public void keyTyped(KeyEvent arg0) {}
-		});
-	}
 
 	public void drawPath(List<Cell> path, Cell start, Cell end) {
 		String GREEN = "\033[0;32m";

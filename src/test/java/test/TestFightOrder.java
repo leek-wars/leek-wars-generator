@@ -192,7 +192,7 @@ public class TestFightOrder extends FightTestBase {
 	@Test
 	public void removeFirstEntityLeavesTransientNullAndKeepsTurn() {
 		// Retirer l'entité courante (pos 0) laisse position à -1 et NE rembobine PAS le
-		// tour : le prochain next() repasse à 0 SANS wrap. (Avant #11545 : position=size-1
+		// tour : le prochain next() repasse à 0 SANS wrap. (Avant le correctif : position=size-1
 		// + turn-- pour compenser un wrap parasite, ce qui faussait la durée si le combat
 		// se terminait sur cette mort et déclenchait un applyCoolDown en trop.)
 		Order o = orderOf(a, b);
@@ -208,7 +208,7 @@ public class TestFightOrder extends FightTestBase {
 
 	@Test
 	public void getPreviousPlayerSurvivesHeadRemovalInDuel() {
-		// Régression #11545 : en 1v1, si la tête (pos 0) se tue en plein tour, son IA
+		// Régression : en 1v1, si la tête (pos 0) se tue en plein tour, son IA
 		// continue et peut appeler getPreviousPlayer() alors que position == -1 et
 		// size == 1. L'ancien modulo ne corrigeait qu'une fois -> leeks.get(-1) crash.
 		Order o = orderOf(a, b);
@@ -224,19 +224,6 @@ public class TestFightOrder extends FightTestBase {
 		o.removeEntity(c);
 		Assert.assertEquals(2, o.getEntities().size());
 		Assert.assertEquals(0, o.getPosition());
-	}
-
-	// ---------- Order copy constructor ----------
-
-	@Test
-	public void copyConstructorPreservesState() throws Exception {
-		initFightOnly();
-		Order original = fight.getState().getOrder();
-		original.next();
-		Order copy = new Order(original, fight.getState());
-		Assert.assertEquals(original.getPosition(), copy.getPosition());
-		Assert.assertEquals(original.getEntities().size(), copy.getEntities().size());
-		Assert.assertEquals(original.current().getFId(), copy.current().getFId());
 	}
 
 	// ---------- Through real fight ----------

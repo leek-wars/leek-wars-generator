@@ -172,14 +172,12 @@ public class TestFightMap {
 		Cell end = map.getCell(7, 0);
 
 		List<Cell> cells = map.getPathAwayFromLine(c, start, end, 3);
-//		map.drawMap(cells);
 		Assert.assertNotNull(cells);
 		Assert.assertEquals(3, cells.size());
 		System.out.println("pathAwayFromLine cells: " + cells.get(0).getId() + ", " + cells.get(1).getId() + ", " + cells.get(2).getId());
 		Assert.assertEquals(289, cells.get(0).getId());
 		Assert.assertEquals(272, cells.get(1).getId());
 		Assert.assertEquals(255, cells.get(2).getId());
-//		map.drawMap(cells);
 	}
 
 	@Test
@@ -210,7 +208,6 @@ public class TestFightMap {
 					if (path != null) {
 						System.out.println(i + "," + j + " -- " + c1.getComposante() + "," + c2.getComposante());
 						System.out.println(c1.getX() + "," + c1.getY() + " -- " + c2.getX() + "," + c2.getY());
-//						map.drawMap(path);
 						for (Cell c : path) {
 							System.out.print(c.getX() + "," + c.getY() + " - ");
 						}
@@ -450,11 +447,11 @@ public class TestFightMap {
 	}
 
 	/**
-	 * Régression du bug #4744 : moveTowardCell(300) depuis la 409 empruntait un
+	 * Régression : moveTowardCell(300) depuis la 409 empruntait un
 	 * détour de 12 pas au lieu du chemin optimal de 10, si bien que le poireau
 	 * n'atteignait jamais sa cible. Cause : java.util.PriorityQueue n'a pas de
 	 * decrease-key, donc l'A* fermait une case avec un coût sous-optimal.
-	 * On rejoue le layout réel du combat 53208119 (obstacles de la carte +
+	 * On rejoue le layout réel d'un combat (obstacles de la carte +
 	 * cases occupées par les entités) et on exige que l'A* rende bien la
 	 * longueur minimale (celle du BFS).
 	 */
@@ -489,7 +486,7 @@ public class TestFightMap {
 	}
 
 	/**
-	 * Propriété générale (fuzz déterministe façon rapport #4744) : sur des
+	 * Propriété générale (fuzz déterministe) : sur des
 	 * milliers de layouts d'obstacles aléatoires, getAStarPath() doit TOUJOURS
 	 * rendre un chemin de longueur minimale, comparé au BFS de référence.
 	 */

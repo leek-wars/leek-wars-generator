@@ -158,7 +158,7 @@ public class State {
 	private int context;
 	private int type;
 	/**
-	 * Combat lancé dans un LOT (#4779), et non un par un.
+	 * Combat lancé dans un LOT, et non un par un.
 	 *
 	 * L'information ne se déduit d'aucune autre : un combat de lot a exactement le même type
 	 * et le même contexte qu'un combat lancé seul. Elle vient du serveur, avec le scénario.
@@ -184,69 +184,6 @@ public class State {
 		fullType = TYPE_SOLO_GARDEN;
 
 		date = new Date();
-	}
-
-	public State(State state) {
-		this.mId = state.mId;
-		this.mState = state.mState;
-		this.actions = new Actions();
-		// this.actions = new Actions(state.actions);
-		this.randomGenerator = state.randomGenerator;
-
-		this.mEntities = new HashMap<Integer, Entity>();
-		for (var entity : state.mEntities.entrySet()) {
-			var newEntity = new Leek((Leek) entity.getValue());
-			newEntity.setState(this, entity.getValue().getFId());
-			putEntity(entity.getKey(), newEntity);
-		}
-
-		// Effets
-		for (var entity : mEntities.values()) {
-			for (var effet : state.getEntity(entity.getFId()).effects) {
-				var newEffect = (Effect) effet.clone();
-				var caster = getEntity(newEffect.getCaster().getFId());
-				newEffect.setTarget(entity);
-				newEffect.setCaster(caster);
-				entity.addEffect(newEffect);
-				caster.addLaunchedEffect(newEffect);
-			}
-		}
-
-		this.initialOrder = new ArrayList<Entity>();
-		for (var entity : state.initialOrder) {
-			this.initialOrder.add(getEntity(entity.getFId()));
-		}
-		this.order = new Order(state.order, this);
-		this.teams = new ArrayList<>();
-		for (var team : state.teams) {
-			this.teams.add(new Team(team, this));
-		}
-
-		this.map = new Map(state.map, this);
-
-		this.statistics = state.statistics;
-		this.registerManager = state.registerManager;
-		this.fullType = state.fullType;
-		this.type = state.type;
-		this.context = state.context;
-		this.batch = state.batch;
-		this.mNextEntityId = state.mNextEntityId;
-		this.mStartFarmer = state.mStartFarmer;
-		this.lastTurn = state.lastTurn;
-		this.maxTurns = state.maxTurns;
-		this.date = state.date;
-		this.mLeekDatas = state.mLeekDatas;
-		this.executionTime = state.executionTime;
-		this.seed = state.seed;
-		this.mRestatPotionsAvailable = new HashMap<>(state.mRestatPotionsAvailable);
-		this.mRestatPotionsConsumed = new HashMap<>(state.mRestatPotionsConsumed);
-		this.mFreeComponents = new HashMap<>();
-		for (var entry : state.mFreeComponents.entrySet()) {
-			this.mFreeComponents.put(entry.getKey(), new ArrayList<>(entry.getValue()));
-		}
-		this.mFarmerItems = state.mFarmerItems;
-		this.loadouts = state.loadouts;
-		this.anonymous = state.anonymous;
 	}
 
 	// Potions de restat disponibles / consommées par farmer pendant le combat.
@@ -1092,7 +1029,7 @@ public class State {
 		// entre les deux, c'est la plante qui agit. SAY et USE_CHIP ne portent pas l'entité
 		// qui agit — le client la déduit du dernier LEEK_TURN — donc sans cette borne les
 		// say() et les puces de la plante resteraient au compte de l'entité dont c'est le
-		// tour (#5088).
+		// tour.
 		try {
 			if (plantAwakening == null) return;
 
@@ -1496,7 +1433,7 @@ public class State {
 		// Logé avant l'invocation, l'effet était pris par le client pour la signature
 		// des combats d'avant le correctif du snapshot (19e3ba0), qui divisait alors
 		// un snapshot déjà de base : bulbe affiché à 600 PV au lieu de 1800, encore
-		// vivant avec la barre de vie à zéro (forum #12080, combat 53484250).
+		// vivant avec la barre de vie à zéro (forum #12080).
 		if (this.type == TYPE_COLOSSUS && summon.getTeam() == 1 && colossusMultiplier > 0) {
 			applyColossusMultiplier(summon);
 		}

@@ -270,9 +270,9 @@ public class WeaponClass {
 		Entity target = null;
 		Weapon weapon = (ai.getEntity().getWeapon() == null) ? null : ai.getEntity().getWeapon();
 		if (value2 == null) {
-			target = ai.getFight().getEntity(ai.integer(value1));
+			target = ai.getFight().getEntity(ai.longint(value1));
 		} else {
-			target = ai.getFight().getEntity(ai.integer(value2));
+			target = ai.getFight().getEntity(ai.longint(value2));
 			weapon = Weapons.getWeapon(ai.integer(value1));
 		}
 		if (weapon == null)

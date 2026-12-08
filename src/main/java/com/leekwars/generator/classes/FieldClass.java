@@ -46,10 +46,10 @@ public class FieldClass {
 	 * le surplus est facturé après coup, au même tarif de 20 par case.
 	 */
 	private static List<Cell> findPath(EntityAI ai, Cell cell1, Cell cell2, List<Cell> ignore, int distance) throws LeekRunException {
-		var map = ai.getState().getMap();
-		long before = map.getSearchedCells();
-		var path = map.getPathBetween(cell1, cell2, ignore);
-		ai.ops(Math.max(0, map.getSearchedCells() - before - (long) distance * distance) * SEARCHED_CELL_COST);
+		var state = ai.getState();
+		long before = state.getSearchedCells();
+		var path = state.getMap().getPathBetween(cell1, cell2, ignore);
+		ai.ops(Math.max(0, state.getSearchedCells() - before - (long) distance * distance) * SEARCHED_CELL_COST);
 		return path;
 	}
 
@@ -121,7 +121,7 @@ public class FieldClass {
 		} else if (leeks_to_ignore instanceof Number) {
 			ai.getLogs().addLog(AILog.WARNING,
 					"Attention, la fonction getPath(Cell start, Cell end, Leek leek_to_ignore) va disparaitre, il faut désormais utiliser un tableau de cellules à ignorer.");
-			var l = ai.getFight().getEntity(ai.integer(leeks_to_ignore));
+			var l = ai.getFight().getEntity(ai.longint(leeks_to_ignore));
 			if (l != null && l.getCell() != null) {
 				ignore.add(l.getCell());
 			}
@@ -159,7 +159,7 @@ public class FieldClass {
 		} else if (leeks_to_ignore instanceof Number) {
 			ai.getLogs().addLog(AILog.WARNING,
 					"Attention, la fonction getPath(Cell start, Cell end, Leek leek_to_ignore) va disparaitre, il faut désormais utiliser un tableau de cellules à ignorer.");
-			var l = ai.getFight().getEntity(ai.integer(leeks_to_ignore));
+			var l = ai.getFight().getEntity(ai.longint(leeks_to_ignore));
 			if (l != null && l.getCell() != null) {
 				ignore.add(l.getCell());
 			}
@@ -268,7 +268,7 @@ public class FieldClass {
 
 		if (ignore instanceof Number) {
 
-			var l = ai.getFight().getEntity(ai.integer(ignore));
+			var l = ai.getFight().getEntity(ai.longint(ignore));
 			List<Cell> cells = new ArrayList<Cell>();
 			if (l != null && l.getCell() != null)
 				cells.add(l.getCell());
@@ -284,7 +284,7 @@ public class FieldClass {
 			while (it.hasNext()) {
 				var value = it.next().getValue();
 				if (value instanceof Number) {
-					var l = ai.getFight().getEntity(ai.integer(value));
+					var l = ai.getFight().getEntity(ai.longint(value));
 					if (l != null) EntityAI.addCellOnce(cells, seen, l.getCell());
 				}
 			}

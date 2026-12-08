@@ -55,23 +55,9 @@ public class FightClass {
 		return nearest == null ? -1 : nearest.getFId();
 	}
 
+	/** Ancien nom (v1-3) de getFarthestEnemy. */
 	public static long getFarestEnemy(EntityAI ai) throws LeekRunException {
-		if (ai.getEntity().getCell() == null)
-			return -1;
-		var entities = ai.getState().getEnemiesEntities(ai.getEntity().getTeam());
-
-		int dist = -1;
-		Entity farest = null;
-		for (var l : entities) {
-			if (l.isDead() || l.getCell() == null)
-				continue;
-			int d = Map.getDistance2(ai.getEntity().getCell(), l.getCell());
-			if (d > dist || dist == -1) {
-				dist = d;
-				farest = l;
-			}
-		}
-		return farest == null ? -1 : farest.getFId();
+		return getFarthestEnemy(ai);
 	}
 
 	public static long getFarthestEnemy(EntityAI ai) throws LeekRunException {
@@ -661,13 +647,13 @@ public class FightClass {
 		List<Cell> targets = new ArrayList<Cell>();
 		var seen = new BitSet();
 		for (int i = 0; i < values.size(); i++) {
-			var value = ai.integer(values.get(i));
+			var value = values.get(i);
 			Cell cell;
 			if (entities) {
-				var l = ai.getFight().getEntity(value);
+				var l = ai.getFight().getEntity(ai.longint(value));
 				cell = l != null && !l.isDead() ? l.getCell() : null;
 			} else {
-				cell = ai.getState().getMap().getCell(value);
+				cell = ai.getState().getMap().getCell(ai.integer(value));
 			}
 			EntityAI.addCellOnce(targets, seen, cell);
 		}
@@ -1384,7 +1370,7 @@ public class FightClass {
 	}
 
 	/**
-	 * Le combat fait-il partie d'un LOT (#4779) ?
+	 * Le combat fait-il partie d'un LOT ?
 	 *
 	 * Un lot sert à mesurer une IA sur plusieurs combats d'affilée : l'IA peut vouloir s'y
 	 * taire (les logs coûtent des opérations) ou y désactiver ce qu'elle réserve aux vrais

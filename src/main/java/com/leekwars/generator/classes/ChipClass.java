@@ -49,7 +49,7 @@ public class ChipClass {
 			return (long) ai.getState().getCooldown(ai.getEntity(), chipTemplate);
 		}
 		if (v instanceof Number) {
-			var l = ai.getFight().getEntity(((Number) v).intValue());
+			var l = ai.getFight().getEntity(((Number) v).longValue());
 			if (l != null) {
 				Chip chipTemplate = Chips.getChip((int) chip_id);
 				return (long) ai.getState().getCooldown(l, chipTemplate);
@@ -126,7 +126,7 @@ public class ChipClass {
 	}
 
 	public static boolean canUseChip(EntityAI ai, long chip_id, long leek_id) throws LeekRunException {
-		var target = ai.getFight().getEntity((int) leek_id);
+		var target = ai.getFight().getEntity(leek_id);
 		Chip template = ai.getEntity().getChip((int) chip_id);
 		if (target != null && template != null && target.getCell() != null && ai.getEntity().getCell() != null) {
 			return ai.getState().getMap().canUseAttack(ai.getEntity().getCell(), target.getCell(), template.getAttack());
@@ -302,7 +302,7 @@ public class ChipClass {
 			return -1;
 		}
 
-		var l = ai.getFight().getEntity(ai.integer(entity));
+		var l = ai.getFight().getEntity(ai.longint(entity));
 		if (l == null || !l.isDead()) {
 			return FightConstants.USE_RESURRECT_INVALID_ENTITY.getIntValue();
 		}

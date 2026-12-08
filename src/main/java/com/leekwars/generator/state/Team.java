@@ -25,16 +25,6 @@ public class Team {
 		flags = new HashSet<Integer>();
 	}
 
-	public Team(Team team, State state) {
-		this.entities = new ArrayList<Entity>();
-		for (var entity : team.entities) {
-			this.entities.add(state.getEntity(entity.getFId()));
-		}
-		this.entitiesView = Collections.unmodifiableList(entities);
-		this.cooldowns = new TreeMap<Integer, Integer>(team.cooldowns);
-		this.flags = new HashSet<Integer>(team.flags);
-	}
-
 	public Map<Integer, Integer> getCooldowns() {
 		return cooldowns;
 	}
