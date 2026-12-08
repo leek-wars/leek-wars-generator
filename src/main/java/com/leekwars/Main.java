@@ -43,7 +43,7 @@ public class Main {
 		Options:
 		  --nocache     do not read or write the compiled AI cache
 		  --verbose     log progress on stderr
-		  --root=<dir>  root folder of the test modules (--test)
+		  --root=<dir>  folder that includes can read (default: the folder of the AIs); root of the test modules (--test)
 		  --help        show this help
 
 		Exit code: 0 = ok, 1 = errors in an AI or fight failed, 2 = bad command line.
@@ -132,23 +132,25 @@ public class Main {
 			return runTests(generator, command.root(), command.files()) ? 0 : 1;
 		}
 		if (command.analyze()) {
-			return analyze(generator, command.files());
+			return analyze(generator, command.files(), command.root());
 		}
-		return runScenario(generator, command.files().get(0));
+		return runScenario(generator, command.files().get(0), command.root());
 	}
 
 	/**
-	 * La racine des fichiers d'IA (rien ne se lit au-dessus, include compris) : le dossier courant si
-	 * tous les fichiers y sont, sinon leur plus proche dossier commun.
+	 * La racine des fichiers d'IA, rien ne se lit au-dessus (include compris) : `--root` s'il est
+	 * donné, sinon le plus proche dossier commun des IA. Null si une IA est hors de `--root`.
 	 */
-	static Path rootFor(List<Path> files) {
-		var current = Path.of("").toAbsolutePath().normalize();
-		if (files.stream().allMatch(file -> file.startsWith(current))) return current;
+	static Path rootFor(List<Path> files, String explicitRoot) {
+		if (explicitRoot != null) {
+			var root = Path.of(explicitRoot).toAbsolutePath().normalize();
+			return files.stream().allMatch(file -> file.startsWith(root)) ? root : null;
+		}
 		Path root = files.get(0).getParent();
 		for (var file : files) {
 			while (root != null && !file.startsWith(root)) root = root.getParent();
 		}
-		return root != null ? root : current;
+		return root != null ? root : Path.of("").toAbsolutePath().normalize();
 	}
 
 	/** Chemin de `file` depuis `root`, avec des `/` (comme un chemin d'include). */
@@ -156,9 +158,13 @@ public class Main {
 		return root.relativize(file).toString().replace(File.separatorChar, '/');
 	}
 
-	private static int analyze(Generator generator, List<String> files) {
+	private static int analyze(Generator generator, List<String> files, String explicitRoot) {
 		var paths = files.stream().map(f -> Path.of(f).toAbsolutePath().normalize()).toList();
-		var root = rootFor(paths);
+		var root = rootFor(paths, explicitRoot);
+		if (root == null) {
+			System.err.println("The AIs must be inside --root=" + explicitRoot);
+			return 1;
+		}
 		LeekScript.setFileSystem(new NativeFileSystem(root.toString(), 0));
 		var problems = Json.createArray();
 		boolean ok = true;
@@ -219,7 +225,7 @@ public class Main {
 		return scenarioDirectory.resolve(path).normalize();
 	}
 
-	private static int runScenario(Generator generator, String file) {
+	private static int runScenario(Generator generator, String file, String explicitRoot) {
 		var scenarioPath = Path.of(file).toAbsolutePath().normalize();
 		if (!Files.isRegularFile(scenarioPath)) {
 			System.err.println("Scenario not found: " + file);
@@ -247,7 +253,11 @@ public class Main {
 				paths.add(aiPath(ai, scenarioPath.getParent()));
 			}
 		}
-		var root = paths.isEmpty() ? Path.of("").toAbsolutePath() : rootFor(paths);
+		var root = paths.isEmpty() ? Path.of("").toAbsolutePath() : rootFor(paths, explicitRoot);
+		if (root == null) {
+			System.err.println("The AIs of the scenario must be inside --root=" + explicitRoot);
+			return 1;
+		}
 		LeekScript.setFileSystem(new NativeFileSystem(root.toString(), 0));
 		for (int i = 0; i < entities.size(); i++) {
 			var entity = entities.get(i);

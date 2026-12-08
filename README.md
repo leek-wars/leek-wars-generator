@@ -63,7 +63,7 @@ java -jar generator.jar --help
 |---|---|
 | `--analyze` | check the given AIs (`.leek`, `.js`, `.mjs`, `.ts`, `.py`) instead of playing a fight |
 | `--test` | run LeekScript test modules (`*.test.leek`), paths relative to `--root` |
-| `--root=<dir>` | root folder of the test modules |
+| `--root=<dir>` | folder that includes and imports can read (default: the folder that contains all the AIs); root of the test modules with `--test` |
 | `--nocache` | do not read nor write the compiled AI cache |
 | `--verbose` | log progress on stderr |
 
@@ -72,7 +72,7 @@ everything is fine, 1 if an AI has errors or the fight failed, 2 for a bad comma
 
 Paths of AIs (in a scenario or after `--analyze`) are read from the current folder, otherwise
 from the folder of the scenario; absolute paths work too. Includes and imports stay inside the
-folder that contains all the AIs (or the current folder, when they are all in it).
+folder that contains all the AIs, or inside `--root`.
 
 The game data (`data/*.json`: weapons, chips, summons, components) is read from the current
 folder, or from `data/` next to `generator.jar`.
