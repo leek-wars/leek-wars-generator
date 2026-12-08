@@ -905,7 +905,7 @@ public class PolyglotEntityAI extends EntityAI {
 
 	private static final String JS_MODULE_LOAD =
 		"(function(){var r={m:null,e:null};import(arguments[0]).then(function(){r.m=arguments[0];},"
-		+ "function(){var e=arguments[0];r.e=''+(e&&e.stack?e.stack:e);});return r;})";
+		+ "function(){var e=arguments[0];try{r.e=''+(e&&e.stack?e.stack:e);}catch(x){r.e='module load failed';}});return r;})";
 
 	private static final String JS_SWEEP =
 		"(function(){Object.getOwnPropertyNames(globalThis).forEach(function(n){"
@@ -1371,7 +1371,12 @@ public class PolyglotEntityAI extends EntityAI {
 	/** Fetch les bindings guest + branche System.operations cote guest (si l'instrument deterministe est la). */
 	private void installGuestGetOperations(Value reader) {
 		try {
-			evalPrelude("ops-override", "js".equals(languageId) ? JS_GETOPS_OVERRIDE : PY_GETOPS_OVERRIDE).execute(reader);
+			Value install = evalPrelude("ops-override", "js".equals(languageId) ? JS_GETOPS_OVERRIDE : PY_GETOPS_OVERRIDE);
+			if (install == null || !install.canExecute()) {
+				Log.w("PolyglotEntityAI", "getOperations guest-side indisponible (" + languageId + ") : prelude sans fonction");
+				return;
+			}
+			install.execute(reader);
 		} catch (Exception e) {
 			// Best effort : si l'override echoue, le getOperations HOTE (bridge) reste en place.
 			Log.w("PolyglotEntityAI", "getOperations guest-side indisponible (" + languageId + ") : " + e.getMessage());
@@ -1537,7 +1542,7 @@ public class PolyglotEntityAI extends EntityAI {
 
 	/**
 	 * Capture la fonction guest {@code __lw_flush} du charge guard (vide l'accumulateur de facturation
-	 * vers l'hote) puis la retire du scope guest : seul l'hote la joue, en fin de tour, pour que les
+	 * vers l'hote), que sweepInternalNames retire ensuite du scope guest : seul l'hote la joue, en fin de tour, pour que les
 	 * charges de builtins/natifs du tour soient dans le compteur reel avant le snapshot du rapport.
 	 */
 	private void captureChargeFlush() {

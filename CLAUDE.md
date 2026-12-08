@@ -74,8 +74,9 @@ pas les figer. Les registres, persistants d'un combat à l'autre, empêchent aus
 
 Les préludes ne laissent aucun nom interne au joueur (tout nom contenant `_lw`, globals et, en
 Python, builtins) : `sweepInternalNames` les retire en fin de setup ; un prélude qui a besoin d'une
-liaison de l'hôte la reçoit en argument (`evalPrelude(...).execute(x)`) ou la capture avant. `TestPolyglotSecurity` le vérifie et fige les suites aléatoires d'une seed : un
-tirage déplacé change tous les combats rejoués.
+liaison de l'hôte la reçoit en argument (`evalPrelude(...).execute(x)`) ou la capture avant.
+`TestPolyglotSecurity` le vérifie et fige les suites aléatoires d'une seed : un tirage déplacé
+change tous les combats rejoués.
 
 ## Points de vigilance
 

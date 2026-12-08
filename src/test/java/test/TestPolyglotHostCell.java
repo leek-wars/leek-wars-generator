@@ -122,6 +122,23 @@ public class TestPolyglotHostCell extends FightTestBase {
 		}
 	}
 
+	/** System.operations se lit dans l'isolate (lecteur passe a l'override), pas par un appel de l'hote. */
+	@Test
+	public void operationsAreReadWithoutHostCalls() throws Exception {
+		initFightOnly();
+		for (String lang : new String[] { "js", "python" }) {
+			try (PolyglotSandbox sb = new PolyglotSandbox(lang)) {
+				PolyglotEntityAI ai = build(sb, lang, "js".equals(lang)
+					? "function turn() { var s = 0; for (var i = 0; i < 1000; i++) { s += System.operations; } return s; }"
+					: "def turn():\n    s = 0\n    for i in range(1000):\n        s += System.operations\n    return s\n");
+				ai.runIA();
+				var hostCalls = PolyglotEntityAI.class.getDeclaredField("hostCalls");
+				hostCalls.setAccessible(true);
+				assertTrue(lang + " : " + hostCalls.get(ai) + " appels hote", (long) hostCalls.get(ai) < 100);
+			}
+		}
+	}
+
 	/** La fin du combat (fermeture du sandbox) rend la cellule au pool. */
 	@Test
 	public void cellIsReleasedAtTheEndOfTheFight() throws Exception {
