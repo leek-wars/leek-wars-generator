@@ -193,15 +193,14 @@ public class TestPolyglotSecurity extends FightTestBase {
 	}
 
 	// ---------- Plomberie interne : invisible du joueur ----------
-	// Sauf __lw_real (miroir reecrit par l'hote a chaque appel) et, en JS seulement, __lw_counter
-	// (scelle en lecture seule ; le prelude Python le supprime).
+	// Aucun nom interne (cf PolyglotEntityAI.sweepInternalNames).
 
 	@Test
 	public void jsInternalHooksNotExposed() throws Exception {
 		initFightOnly();
 		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
 			Assert.assertEquals("", ai(sb, "js",
-				"Object.getOwnPropertyNames(globalThis).filter(function(n){return n.indexOf('_lw')>=0&&n!=='__lw_counter';}).sort().join(',')", 1).runIA());
+				"Object.getOwnPropertyNames(globalThis).filter(function(n){return n.indexOf('_lw')>=0;}).sort().join(',')", 1).runIA());
 		}
 	}
 

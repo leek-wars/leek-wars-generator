@@ -864,8 +864,6 @@ public class PolyglotEntityAI extends EntityAI {
 			}
 			if (statementCounter != null) {
 				installGuestGetOperations(reader);
-			} else {
-				removeUnusedOpsHook();
 			}
 			sweepInternalNames();
 		} catch (Throwable t) {
@@ -897,17 +895,21 @@ public class PolyglotEntityAI extends EntityAI {
 	}
 
 	/**
-	 * Retire du scope du joueur tout nom interne ({@code _lw} dans le nom) que les preludes auraient laisse,
-	 * sauf {@code __lw_counter} (lecteur du total, JS) : un seul filet, quel que soit le prelude qui l'a pose.
-	 * En Python, globals ET builtins. Chaque prelude capture ce qu'il lui faut avant.
+	 * Retire du scope du joueur tout nom interne ({@code _lw} dans le nom) que les preludes auraient laisse :
+	 * un seul filet, quel que soit le prelude qui l'a pose (hooks consommes, flush capture...). En Python,
+	 * globals ET builtins. Chaque prelude capture ce qu'il lui faut avant.
 	 */
 	private void sweepInternalNames() {
 		evalPrelude("sweep", "js".equals(languageId) ? JS_SWEEP : PY_SWEEP);
 	}
 
+	private static final String JS_MODULE_LOAD =
+		"(function(){var r={m:null,e:null};import(arguments[0]).then(function(){r.m=arguments[0];},"
+		+ "function(){var e=arguments[0];r.e=''+(e&&e.stack?e.stack:e);});return r;})";
+
 	private static final String JS_SWEEP =
 		"(function(){Object.getOwnPropertyNames(globalThis).forEach(function(n){"
-		+ "if(n.indexOf('_lw')>=0&&n!=='__lw_counter'){try{delete globalThis[n];}catch(e){}}});})();";
+		+ "if(n.indexOf('_lw')>=0){try{delete globalThis[n];}catch(e){}}});})();";
 	private static final String PY_SWEEP =
 		"import builtins as _lw_sb\n"
 		+ "[g.pop(n, None) for g in (globals(), _lw_sb.__dict__) for n in [k for k in list(g) if '_lw' in k]]\n";
@@ -928,22 +930,18 @@ public class PolyglotEntityAI extends EntityAI {
 			// fichier importe) dans une variable, sinon elle serait silencieusement avalee. On capture
 			// aussi le namespace resolu (ses exports) : il reste le seul chemin vers une fonction
 			// reexportee sans nom local (`export { jouer as turn }`, `export { turn } from './x.js'`).
-			evalPrelude("module-load",
-				"globalThis.__lw_loadError = null; globalThis.__lw_module = null;"
-				+ "import(" + jsStringLiteral(PolyglotFileSystem.mountPath(entryPath)) + ")"
-				+ ".then(function(m){ globalThis.__lw_module = m; },"
-				+ " function(e){ globalThis.__lw_loadError = '' + (e && e.stack ? e.stack : e); });");
+			// Promesse suivie par un porteur rendu a l'hote (pas de globale) ; fonctions sans parametre declare :
+			// ce code tourne dans le tour 1, et GraalJS compte des evenements aux parametres.
+			Value loading = evalPrelude("module-load", JS_MODULE_LOAD).execute(PolyglotFileSystem.mountPath(entryPath));
 			evalPrelude("module-drain", "void 0;"); // draine les microtasks (eval du module + le .then)
-			Value loadError = context.getBindings(languageId).getMember("__lw_loadError");
+			Value loadError = loading.getMember("e");
 			if (loadError != null && !loadError.isNull()) {
 				throw new LeekRunException(Error.AI_INTERRUPTED, new String[] { loadError.asString() });
 			}
-			Value ns = context.getBindings(languageId).getMember("__lw_module");
+			Value ns = loading.getMember("m");
 			if (ns != null && !ns.isNull()) {
 				jsModuleNamespace = ns;
 			}
-			// Lus : retires du scope, par leur nom (le code du module a deja tourne, ses propres globales restent)
-			evalPrelude("module-hide", "delete globalThis.__lw_loadError; delete globalThis.__lw_module;");
 			return null; // un module ne renvoie pas de valeur (turn() resolue via global ou namespace)
 		}
 		return context.eval(languageId, flatSource(source)); // JS script / Python : eval direct
@@ -1342,70 +1340,38 @@ public class PolyglotEntityAI extends EntityAI {
 	 * lecture = un aller-retour hote + une lecture du compteur de statements dans l'isolate (~2,4 us,
 	 * profilé a ~360 ms/tour sur le port Quantum). On branche donc (hook one-shot {@code __lw_setOps} /
 	 * {@code __lw_set_ops} pose par objects.js/objects.py) une implementation GUEST :
-	 * {@code __lw_counter()}, le total du tour lu LOCALEMENT (il vit dans l'isolate, cote guest -> pas
+	 * le lecteur du compteur (passe en argument), le total du tour lu LOCALEMENT (il vit dans l'isolate, cote guest -> pas
 	 * d'aller-retour) sur la facade en lecture seule du compteur (StatementCounter.ReaderObject) : ops
 	 * HOTE (mOperations, transmises apres chaque appel de fonction de combat / facturation, cf
 	 * {@link #syncHostOperations}) + compteur x facteur. Deterministe et identique a l'implementation hote
 	 * (meme formule) -> replays preserves. Actif seulement si l'instrument est la.
 	 */
+	// Le lecteur arrive en argument (pas en globale) : l'hote appelle la fonction rendue avec lui.
 	private static final String JS_GETOPS_OVERRIDE =
-		"(function(){var c=globalThis.__lw_counter;"
+		"(function(c){"
 		// pending : charges de builtins/natifs accumulees dans le charge guard, pas encore flushees.
-		+ "var p=globalThis.__lw_pending||function(){return 0;};try{delete globalThis.__lw_pending;}catch(e){}"
+		+ "var p=globalThis.__lw_pending||function(){return 0;};"
 		// c() : total du tour (hote + compteur x facteur), lu par l'instrument, cf StatementCounter.ReaderObject
 		+ "var g=function(){return c()+p();};"
-		// Branche l'implementation guest sur System.operations via le hook one-shot pose par
-		// objects.js (le hook se supprime lui-meme du scope global une fois consomme). __lw_counter
-		// n'est qu'un lecteur (StatementCounter.ReaderObject) : le laisser visible ne permet rien.
-		+ "if(typeof globalThis.__lw_setOps==='function'){globalThis.__lw_setOps(g);}"
-		+ "})();";
+		// Branche l'implementation guest sur System.operations via le hook one-shot pose par objects.js
+		+ "if(typeof globalThis.__lw_setOps==='function'){globalThis.__lw_setOps(g);}})";
 	private static final String PY_GETOPS_OVERRIDE =
 		"import builtins as _lw_ops_b\n"
-		// Capture le compteur dans une closure (au lieu de le lire par nom a chaque appel) pour pouvoir
-		// le RETIRER du scope guest ensuite. Retrouve par introspection, ce n'est qu'un lecteur : le
-		// compteur lui-meme (remise a zero, limite) reste a l'hote et a GraalPy.
-		+ "def _lw_make_getops(_counter, _pending):\n"
-		+ "    def _lw_ops():\n"
-		// _counter() : total du tour, cf JS_GETOPS_OVERRIDE ; _pending = charges accumulees non flushees
-		+ "        return _counter() + _pending()\n"
-		+ "    return _lw_ops\n"
-		// Branche l'implementation guest sur System.operations via le hook one-shot pose par
-		// objects.py sur builtins (le hook se retire de builtins une fois consomme).
-		+ "_lw_setter = getattr(_lw_ops_b, '__lw_set_ops', None)\n"
-		+ "if _lw_setter is not None:\n"
-		+ "    _lw_setter(_lw_make_getops(__lw_counter, getattr(_lw_ops_b, '__lw_pending', lambda: 0)))\n"
-		+ "try:\n"
-		+ "    delattr(_lw_ops_b, '__lw_pending')\n"
-		+ "except Exception:\n"
-		+ "    pass\n"
-		+ "for _lw_n in ('__lw_counter', '_lw_make_getops', '_lw_setter', '_lw_ops_b', '_lw_n'):\n"
-		+ "    try:\n"
-		+ "        del globals()[_lw_n]\n"
-		+ "    except Exception:\n"
-		+ "        pass\n";
-
-	/** Sans instrument deterministe, le hook __lw_setOps/__lw_set_ops pose par objects.js/py ne sera jamais consomme : on le retire. */
-	private void removeUnusedOpsHook() {
-		try {
-			if ("js".equals(languageId)) {
-				evalPrelude("ops-hook-cleanup", "try{delete globalThis.__lw_setOps;}catch(e){}");
-			} else if ("python".equals(languageId)) {
-				evalPrelude("ops-hook-cleanup",
-					"import builtins as _lw_b3\n"
-					+ "try:\n"
-					+ "    delattr(_lw_b3, '__lw_set_ops')\n"
-					+ "except Exception:\n"
-					+ "    pass\n"
-					+ "del _lw_b3\n");
-			}
-		} catch (Exception ignore) {}
-	}
+		+ "def _lw_install_getops(counter):\n"
+		// pending = charges accumulees non flushees, cf JS_GETOPS_OVERRIDE
+		+ "    pending = getattr(_lw_ops_b, '__lw_pending', lambda: 0)\n"
+		+ "    def ops():\n"
+		+ "        return counter() + pending()\n"
+		// Branche l'implementation guest sur System.operations via le hook one-shot pose par objects.py
+		+ "    setter = getattr(_lw_ops_b, '__lw_set_ops', None)\n"
+		+ "    if setter is not None:\n"
+		+ "        setter(ops)\n"
+		+ "_lw_install_getops\n";
 
 	/** Fetch les bindings guest + branche System.operations cote guest (si l'instrument deterministe est la). */
 	private void installGuestGetOperations(Value reader) {
 		try {
-			context.getBindings(languageId).putMember("__lw_counter", reader);
-			evalPrelude("ops-override", "js".equals(languageId) ? JS_GETOPS_OVERRIDE : PY_GETOPS_OVERRIDE);
+			evalPrelude("ops-override", "js".equals(languageId) ? JS_GETOPS_OVERRIDE : PY_GETOPS_OVERRIDE).execute(reader);
 		} catch (Exception e) {
 			// Best effort : si l'override echoue, le getOperations HOTE (bridge) reste en place.
 			Log.w("PolyglotEntityAI", "getOperations guest-side indisponible (" + languageId + ") : " + e.getMessage());
@@ -1579,10 +1545,8 @@ public class PolyglotEntityAI extends EntityAI {
 		try {
 			if ("js".equals(languageId)) {
 				chargeFlush = evalPrelude("flush-capture", "globalThis.__lw_flush");
-				evalPrelude("flush-hide", "try{delete globalThis.__lw_flush;}catch(e){}");
 			} else {
 				chargeFlush = evalPrelude("flush-capture", "__lw_flush");
-				evalPrelude("flush-hide", "import builtins as _lwfb\ntry:\n    delattr(_lwfb, '__lw_flush')\nexcept Exception:\n    pass\ndel _lwfb\n");
 			}
 			if (chargeFlush != null && !chargeFlush.canExecute()) chargeFlush = null;
 		} catch (Exception e) {

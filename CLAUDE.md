@@ -72,8 +72,9 @@ JS/Python) rendent l'heure réelle de génération du combat (`State.date`, fixe
 Un rejeu par la graine, généré plus tard, en obtient une autre : la documentation joueur le dit, ne
 pas les figer. Les registres, persistants d'un combat à l'autre, empêchent aussi un rejeu identique.
 
-Les préludes ne laissent aucun nom interne au joueur (`__lw_*`, `_lw_*`), sauf `__lw_real` et
-`__lw_counter`. `TestPolyglotSecurity` le vérifie et fige les suites aléatoires d'une seed : un
+Les préludes ne laissent aucun nom interne au joueur (tout nom contenant `_lw`, globals et, en
+Python, builtins) : `sweepInternalNames` les retire en fin de setup ; un prélude qui a besoin d'une
+liaison de l'hôte la reçoit en argument (`evalPrelude(...).execute(x)`) ou la capture avant. `TestPolyglotSecurity` le vérifie et fige les suites aléatoires d'une seed : un
 tirage déplacé change tous les combats rejoués.
 
 ## Points de vigilance
