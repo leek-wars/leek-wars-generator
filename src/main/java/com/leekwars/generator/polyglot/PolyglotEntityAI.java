@@ -867,6 +867,7 @@ public class PolyglotEntityAI extends EntityAI {
 			} else {
 				removeUnusedOpsHook();
 			}
+			sweepInternalNames();
 		} catch (Throwable t) {
 			closeContext();
 			throw t;
@@ -894,6 +895,22 @@ public class PolyglotEntityAI extends EntityAI {
 	private Value evalPrelude(String name, String code) {
 		return context.eval(preludeSource(languageId, name, code));
 	}
+
+	/**
+	 * Retire du scope du joueur tout nom interne ({@code _lw} dans le nom) que les preludes auraient laisse,
+	 * sauf {@code __lw_counter} (lecteur du total, JS) : un seul filet, quel que soit le prelude qui l'a pose.
+	 * En Python, globals ET builtins. Chaque prelude capture ce qu'il lui faut avant.
+	 */
+	private void sweepInternalNames() {
+		evalPrelude("sweep", "js".equals(languageId) ? JS_SWEEP : PY_SWEEP);
+	}
+
+	private static final String JS_SWEEP =
+		"(function(){Object.getOwnPropertyNames(globalThis).forEach(function(n){"
+		+ "if(n.indexOf('_lw')>=0&&n!=='__lw_counter'){try{delete globalThis[n];}catch(e){}}});})();";
+	private static final String PY_SWEEP =
+		"import builtins as _lw_sb\n"
+		+ "[g.pop(n, None) for g in (globals(), _lw_sb.__dict__) for n in [k for k in list(g) if '_lw' in k]]\n";
 
 	/**
 	 * Chargement de l'entree, selon le mode (module ES / script) : au 1er tour, au prechargement d'un hook,
@@ -925,6 +942,7 @@ public class PolyglotEntityAI extends EntityAI {
 			if (ns != null && !ns.isNull()) {
 				jsModuleNamespace = ns;
 			}
+			sweepInternalNames(); // __lw_module, __lw_loadError : lus, plus rien a faire au joueur
 			return null; // un module ne renvoie pas de valeur (turn() resolue via global ou namespace)
 		}
 		return context.eval(languageId, flatSource(source)); // JS script / Python : eval direct

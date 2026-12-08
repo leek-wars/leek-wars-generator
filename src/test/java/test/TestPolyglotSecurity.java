@@ -201,7 +201,7 @@ public class TestPolyglotSecurity extends FightTestBase {
 		initFightOnly();
 		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
 			Assert.assertEquals("", ai(sb, "js",
-				"Object.getOwnPropertyNames(globalThis).filter(function(n){return n.indexOf('__lw')===0&&n!=='__lw_real'&&n!=='__lw_counter';}).sort().join(',')", 1).runIA());
+				"Object.getOwnPropertyNames(globalThis).filter(function(n){return n.indexOf('_lw')>=0&&n!=='__lw_counter';}).sort().join(',')", 1).runIA());
 		}
 	}
 
@@ -210,7 +210,7 @@ public class TestPolyglotSecurity extends FightTestBase {
 		initFightOnly();
 		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
 			Assert.assertEquals("", ai(sb, "python",
-				"','.join(sorted(n for n in globals() if n.lower().startswith(('_lw', '__lw')) and n != '__lw_real'))", 1).runIA());
+				"import builtins\n','.join(sorted(n for n in set(globals()) | set(dir(builtins)) if '_lw' in n.lower()))", 1).runIA());
 		}
 	}
 

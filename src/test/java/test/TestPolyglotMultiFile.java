@@ -673,6 +673,28 @@ public class TestPolyglotMultiFile extends FightTestBase {
 		}
 	}
 
+	@Test
+	public void jsModuleLeavesNoInternalNames() throws Exception {
+		// Le chargement d'un module ES passe par des globales (__lw_module, __lw_loadError) : retirees ensuite.
+		initFightOnly();
+		Map<String, String> files = new HashMap<>();
+		files.put("ia/main.js", "// " + System.nanoTime() + "\nexport function turn() {"
+			+ " return Object.getOwnPropertyNames(globalThis).filter(function(n){return n.indexOf('_lw')>=0;}).sort().join(','); }\n");
+		leek1.setLogs(new LeekLog(farmerLog, leek1));
+		leek1.setFight(fight);
+		leek1.setBirthTurn(1);
+		FileSystem prev = LeekScript.getFileSystem();
+		try {
+			LeekScript.setFileSystem(new MemFileSystem(1, files));
+			AIFile entry = new AIFile("ia/main.js", files.get("ia/main.js"), 1L, 4, 1, false);
+			EntityAI ai = PolyglotEntityAI.build(generator, entry, leek1, "js");
+			Assert.assertEquals("__lw_counter", ai.runIA());
+		} finally {
+			LeekScript.setFileSystem(prev);
+			fight.closePolyglotSandbox();
+		}
+	}
+
 	/** FileSystem LeekScript in-memory minimale (owner unique) pour tester le chemin build()/buildFileSystem. */
 	static final class MemFileSystem extends FileSystem {
 		private final int owner;
