@@ -1443,25 +1443,25 @@ public class State {
 
 		EffectParameters params = template.getAttack().getEffectParametersByType(Effect.TYPE_SUMMON);
 		if (!canAct(caster) || params == null) {
-			return -1;
+			return Attack.USE_INVALID_TARGET;
 		}
 		if (template.getCost() > caster.getTP()) {
-			return -2;
+			return Attack.USE_NOT_ENOUGH_TP;
 		}
 		if (hasCooldown(caster, template)) {
-			return -3;
+			return Attack.USE_INVALID_COOLDOWN;
 		}
 		if (maxUsesReached(caster, template.getId(), template.getAttack())) {
 			return Attack.USE_MAX_USES;
 		}
 		if (!map.canUseAttack(caster.getCell(), target, template.getAttack())) {
-			return -4;
+			return Attack.USE_INVALID_POSITION;
 		}
 		if (!target.available(map)) {
-			return -4;
+			return Attack.USE_INVALID_POSITION;
 		}
 		if (teams.get(caster.getTeam()).getSummonCount() >= SUMMON_LIMIT) {
-			return -5;
+			return Attack.USE_TOO_MANY_SUMMONS;
 		}
 		// Entité stérile (sabre du désert) : ne peut plus invoquer
 		if (caster.hasState(EntityState.STERILE)) {
