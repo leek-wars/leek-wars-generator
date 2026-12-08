@@ -4,6 +4,7 @@ import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
@@ -88,21 +89,29 @@ public final class StatementCounter extends TruffleInstrument {
 	 * <li>execute("host", hote) : operations faites par l'hote depuis le debut du tour ;</li>
 	 * <li>execute("exceeded") : vrai si le compte a depasse la limite (meme si le guest a attrape l'erreur) ;</li>
 	 * <li>execute("gc") : temps de GC de tout l'isolate depuis son demarrage, en ns (cf {@link #gcNanos}) ;</li>
-	 * <li>execute("attach", adresse, pid) : branche la cellule native de l'hote, avant le premier tour ; faux si refuse (cf {@link #attach}).</li>
+	 * <li>execute("cell", adresse, pid) : branche la cellule native de l'hote, avant le premier tour ; faux si refuse (cf {@link #attach}).</li>
 	 * </ul>
 	 * Le total du tour est hote + compte x facteur ; au-dela du budget, chaque operation comptee leve
-	 * {@link LimitReached} : attrapee par le guest, l'erreur revient a l'operation suivante. Le guest ne
+	 * {@link LimitReached} (avec une cellule de l'hote branchee, CHECK_INTERVAL operations comptees en retard
+	 * au plus, cf {@link #arm}) : attrapee par le guest, l'erreur revient a l'operation suivante. Le guest ne
 	 * voit que {@link ReaderObject} : avec cet objet, il remettrait son compte a zero ou leverait la limite.
 	 *
 	 * <p>Un langage y ajoute les operations qu'il fait hors de ses noeuds instrumentes (boucles natives
 	 * de ses builtins) dans {@link #cell}, qu'il obtient une fois par {@link Supplier#get}, interface du
 	 * JDK qu'il connait sans dependre de cet instrument : GraalPy recoit l'objet du generateur (cf
-	 * patches/graalpython.patch), puis compte par une addition et une comparaison, sans appel.
+	 * patches/graalpython.patch), puis compte par une addition et une comparaison ; au-dela de cell[1], il
+	 * revérifie par {@link BooleanSupplier#getAsBoolean} (cf {@link #checkLimit}) avant de lever.
 	 */
 	@ExportLibrary(InteropLibrary.class)
-	static final class CounterObject implements TruffleObject, Supplier<long[]> {
-		/** {compte, limite} : partage avec le langage qui y ajoute ses operations natives. */
+	static final class CounterObject implements TruffleObject, Supplier<long[]>, BooleanSupplier {
+		/**
+		 * {compte, point de controle} : partage avec le langage qui y ajoute ses operations natives. Sans
+		 * cellule de l'hote, le point de controle est la limite ; avec, il est au plus CHECK_INTERVAL
+		 * operations plus loin (cf {@link #arm}), et le depasser passe par {@link #checkLimit}.
+		 */
 		final long[] cell = { 0L, Long.MAX_VALUE };
+		/** Limite du compte : ce qui reste du budget apres l'hote, en operations comptees. */
+		long limit = Long.MAX_VALUE;
 		/** Cellule native de l'hote (cf {@link #attach}), 0 sans. */
 		long hostCell;
 		/** Premier tour commence : plus de branchement. */
@@ -116,6 +125,38 @@ public final class StatementCounter extends TruffleInstrument {
 			return cell;
 		}
 
+		/** Pour le langage qui a depasse cell[1] dans ses operations natives : cf {@link #checkLimit}. */
+		@Override
+		public boolean getAsBoolean() {
+			return checkLimit();
+		}
+
+		/**
+		 * Le compte a depasse cell[1] : vrai si la limite est atteinte. Sinon (point de controle d'une cellule
+		 * branchee), relit les operations de l'hote et pose le point de controle suivant.
+		 */
+		@TruffleBoundary
+		boolean checkLimit() {
+			refreshHost();
+			if (cell[0] > limit) {
+				return true;
+			}
+			arm();
+			return false;
+		}
+
+		/**
+		 * Point de controle : la limite, ou avec une cellule branchee, au plus CHECK_INTERVAL operations plus
+		 * loin. Les operations de l'hote ne sont relues qu'a ce moment (et pour le total et exceeded) : la
+		 * limite est atteinte au plus CHECK_INTERVAL operations comptees en retard, de facon deterministe, sans
+		 * rien couter a chaque operation (une lecture en memoire brute par operation, que le compilateur ne sort
+		 * pas des boucles, ralentissait de 15 % la plus simple).
+		 */
+		private void arm() {
+			long next = cell[0] > Long.MAX_VALUE - CHECK_INTERVAL ? Long.MAX_VALUE : cell[0] + CHECK_INTERVAL;
+			cell[1] = hostCell == 0 ? limit : Math.min(limit, next);
+		}
+
 		/** Total du tour, dans l'unite du budget. */
 		long total() {
 			refreshHost();
@@ -126,10 +167,7 @@ public final class StatementCounter extends TruffleInstrument {
 		 * Branche la cellule native ou l'hote tient ses operations du tour ({@link #HOST_OFFSET}) : il l'ecrit
 		 * apres chaque appel de l'API de combat, la ou il faisait execute("host"), une ecriture memoire au
 		 * lieu d'une traversee de la frontiere de l'isolate (~2 us). L'instrument la relit pour le total
-		 * (le lecteur du guest) et pour exceeded, pas a chaque operation : c'est le prelude de l'hote qui lit
-		 * le total apres chacun de ses appels (une lecture en memoire brute a chaque operation, que le compilateur
-		 * ne sort pas des boucles, ralentissait de 15 % la plus simple). Seulement pour un guest qui
-		 * n'atteint l'hote qu'a travers son prelude (JS : un joueur Python y accede par introspection).
+		 * (le lecteur du guest), pour exceeded et aux points de controle (cf {@link #arm}).
 		 *
 		 * <p>Une adresse choisie par l'appelant fait lire la memoire du processus : accepte une fois, avant le
 		 * premier tour (donc avant le code du joueur), et seulement dans le processus de l'hote (pid), qui
@@ -140,6 +178,7 @@ public final class StatementCounter extends TruffleInstrument {
 				return false;
 			}
 			hostCell = address;
+			arm();
 			return true;
 		}
 
@@ -157,7 +196,8 @@ public final class StatementCounter extends TruffleInstrument {
 
 		/** Limite du compte : ce qui reste du budget apres l'hote, en operations comptees (0 si l'hote l'a deja epuise). */
 		private void updateLimit() {
-			cell[1] = budget == Long.MAX_VALUE ? Long.MAX_VALUE : (long) Math.floor(Math.max(0, budget - host) / factor);
+			limit = budget == Long.MAX_VALUE ? Long.MAX_VALUE : (long) Math.floor(Math.max(0, budget - host) / factor);
+			arm();
 		}
 
 		@ExportMessage boolean isExecutable() { return true; }
@@ -180,11 +220,12 @@ public final class StatementCounter extends TruffleInstrument {
 					updateLimit();
 				} else if (command.equals("exceeded") && args.length == 1) {
 					refreshHost();
-					return cell[0] > cell[1];
-				} else if (command.equals("attach") && args.length == 3) {
+					return cell[0] > limit;
+				} else if (command.equals("cell") && args.length == 3) {
 					return attach(interop.asLong(args[1]), interop.asLong(args[2]));
 				} else if (command.equals("reset") && args.length == 1) {
 					cell[0] = 0L;
+					arm();
 				} else {
 					// Une commande mal formee ne doit pas rendre un budget neuf en silence
 					throw UnsupportedMessageException.create();
@@ -222,6 +263,8 @@ public final class StatementCounter extends TruffleInstrument {
 
 	/** Operations de l'hote dans sa cellule native, cf CounterObject.attach. */
 	public static final int HOST_OFFSET = 0;
+	/** Operations comptees au plus entre deux relectures de la cellule de l'hote, cf CounterObject.arm. */
+	public static final long CHECK_INTERVAL = 1024;
 
 	private static final sun.misc.Unsafe UNSAFE = initUnsafe();
 
@@ -298,8 +341,9 @@ public final class StatementCounter extends TruffleInstrument {
 	protected void onCreate(Env env) {
 		ExecutionEventListener listener = new ExecutionEventListener() {
 			@Override public void onEnter(EventContext context, VirtualFrame frame) {
-				long[] cell = counters.get().cell;
-				if (++cell[0] > cell[1]) {
+				CounterObject counter = counters.get();
+				long[] cell = counter.cell;
+				if (++cell[0] > cell[1] && counter.checkLimit()) {
 					throw limitReached(context.getInstrumentedNode());
 				}
 			}

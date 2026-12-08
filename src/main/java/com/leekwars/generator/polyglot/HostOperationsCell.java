@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Cellule native ou l'hote tient ses operations du tour pour l'instrument de l'isolate, qui en deduit la
- * limite du compte (cf StatementCounter, commande "attach"). L'ecrire apres chaque appel de l'API de
+ * limite du compte (cf StatementCounter, commande "cell"). L'ecrire apres chaque appel de l'API de
  * combat coute une ecriture memoire, la ou execute("host") traversait la frontiere de l'isolate.
  *
  * <p>L'isolate lit a cette adresse tant que son contexte vit : une cellule n'est jamais rendue au

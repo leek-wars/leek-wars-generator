@@ -212,6 +212,7 @@ public class PolyglotAPIBridge {
 
 	/** Un appel hôte facturé : 1 opération (plus ce que l'appel facture lui-même), puis ses ops transmises au compteur, même s'il lève. */
 	private static Object charged(PolyglotEntityAI ai, HostCall call) {
+		ai.refuseAfterTurn();
 		boolean done = false;
 		try {
 			ai.ops(1);
@@ -231,6 +232,7 @@ public class PolyglotAPIBridge {
 
 	private static ProxyExecutable makeProxy(EntityAI ai, String name, Map<Integer, Method> byArity, boolean python) {
 		return (Value... args) -> {
+			if (ai instanceof PolyglotEntityAI p) p.refuseAfterTurn();
 			Method m = byArity.get(args.length);
 			if (m == null) {
 				// Arite exacte absente : on prend la plus grande surcharge <= args.length.

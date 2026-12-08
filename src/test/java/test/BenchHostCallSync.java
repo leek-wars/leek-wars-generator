@@ -11,7 +11,7 @@ import com.leekwars.generator.polyglot.PolyglotSandbox;
 
 /**
  * BANC : cout d'un appel de l'API de combat depuis une IA polyglot (100k {@code Fight.me.life}),
- * {@code HOST_CALL_BENCH=1 BENCH_LANG=js|python}, une langue par JVM (cf TestBenchLanguages).
+ * {@code HOST_CALL_BENCH=1 BENCH_LANG=js|python}, une langue par JVM (cf TestBenchLanguages) ; BENCH_NOCELL=1 sans la cellule.
  * Diagnostique, n'echoue jamais sur un chiffre.
  *
  * <p>Un appel comprend la remontee guest -&gt; hote puis la transmission des ops hote au compteur de
@@ -52,6 +52,7 @@ public class BenchHostCallSync extends FightTestBase {
 			ai.setLogs(new LeekLog(farmerLog, leek1));
 			ai.setFight(fight);
 			ai.setTurnWallClockLimitMs(120_000);
+			ai.setHostCellEnabled(!"1".equals(System.getenv("BENCH_NOCELL"))); // BENCH_NOCELL=1 : une traversee par appel
 			long best = Long.MAX_VALUE, ops = 0;
 			for (int i = 0; i < 30; i++) {
 				ai.resetCounter();

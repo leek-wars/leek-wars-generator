@@ -1,12 +1,13 @@
 package test;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.lang.foreign.MemorySegment;
+import java.util.Arrays;
 
 import org.junit.Test;
 
@@ -14,18 +15,19 @@ import com.leekwars.generator.leek.Leek;
 import com.leekwars.generator.leek.LeekLog;
 import com.leekwars.generator.polyglot.PolyglotEntityAI;
 import com.leekwars.generator.polyglot.PolyglotSandbox;
+import com.leekwars.generator.polyglot.StatementCounter;
 
 import leekscript.common.Error;
 import leekscript.runner.LeekRunException;
 
 /**
  * Operations de l'hote transmises au compteur de l'isolate par une cellule native (image avec la
- * commande "attach", IA JS) plutot que par une traversee de la frontiere a chaque appel de l'API de
- * combat. Python garde la traversee.
+ * commande "cell") plutot que par une traversee de la frontiere a chaque appel de l'API de combat.
  *
- * <p>Le total lu par le guest et le point ou il atteint sa limite sont ceux de la traversee : chaque IA
- * tourne avec la cellule puis sans (setHostCellEnabled). Pas de pendant Python : son compte varie
- * deja d'un passage a l'autre de quelques centaines d'operations.
+ * <p>Chaque IA tourne avec la cellule puis sans (setHostCellEnabled). Le total lu par le guest est celui
+ * de la traversee ; la limite tombe au plus CHECK_INTERVAL (1024) operations comptees plus tard, de facon
+ * deterministe. Pas de pendant Python pour le point d'arret : son compte varie deja d'un passage a
+ * l'autre de quelques centaines d'operations.
  */
 public class TestPolyglotHostCell extends FightTestBase {
 
@@ -71,7 +73,7 @@ public class TestPolyglotHostCell extends FightTestBase {
 	}
 
 	/** Un tour jusqu'a la limite (puis un autre si secondTurn) ; rend les registres 'd' et 'n'. */
-	private String runToLimit(String source, boolean secondTurn, boolean cell) throws Exception {
+	private String[] runToLimit(String source, boolean secondTurn, boolean cell) throws Exception {
 		leek1.setRegister("d", "-");
 		leek1.setRegister("n", "-");
 		try (PolyglotSandbox sb = new PolyglotSandbox("js")) {
@@ -88,28 +90,32 @@ public class TestPolyglotHostCell extends FightTestBase {
 				ai.resetCounter();
 				ai.runIA();
 			}
-			return "d=" + leek1.getRegister("d") + " n=" + leek1.getRegister("n");
+			return new String[] { leek1.getRegister("d"), leek1.getRegister("n") };
 		}
 	}
 
+	/** Meme total vu par le guest ; arret au plus CHECK_INTERVAL operations comptees apres, jamais avant ; deterministe. */
 	private void check(String source, boolean secondTurn) throws Exception {
 		initFightOnly();
-		String withCell = runToLimit(source, secondTurn, true);
-		assertNotEquals("n=-", withCell.substring(withCell.indexOf("n=")));
-		assertEquals(runToLimit(source, secondTurn, false), withCell);
+		String[] crossing = runToLimit(source, secondTurn, false);
+		String[] cell = runToLimit(source, secondTurn, true);
+		assertEquals("total lu par le guest", crossing[0], cell[0]);
+		long n = Long.parseLong(crossing[1]), withCell = Long.parseLong(cell[1]);
+		assertTrue("arret " + withCell + " contre " + n, withCell >= n && withCell <= n + StatementCounter.CHECK_INTERVAL);
+		assertEquals("deterministe", cell[1], runToLimit(source, secondTurn, true)[1]);
 	}
 
 	@Test
-	public void apiCallsStopAtTheSamePoint() throws Exception {
+	public void apiCallsStopWithinACheckInterval() throws Exception {
 		check(API, false);
 	}
 
 	@Test
-	public void consoleStopsAtTheSamePoint() throws Exception {
+	public void consoleStopsWithinACheckInterval() throws Exception {
 		check(CONSOLE, true);
 	}
 
-	/** Avec l'image epinglee, la cellule est branchee en JS, pas en Python. */
+	/** Avec l'image epinglee, la cellule est branchee en JS comme en Python. */
 	@Test
 	public void cellIsAttached() throws Exception {
 		initFightOnly();
@@ -117,7 +123,7 @@ public class TestPolyglotHostCell extends FightTestBase {
 			try (PolyglotSandbox sb = new PolyglotSandbox(lang)) {
 				PolyglotEntityAI ai = build(sb, lang, "js".equals(lang) ? "function turn() { return 1; }" : "def turn():\n    return 1\n");
 				ai.runIA();
-				assertEquals(lang, "js".equals(lang), ai.hostCellAddress() != 0);
+				assertTrue(lang, ai.hostCellAddress() != 0);
 			}
 		}
 	}
@@ -137,6 +143,64 @@ public class TestPolyglotHostCell extends FightTestBase {
 				assertTrue(lang + " : " + hostCalls.get(ai) + " appels hote", (long) hostCalls.get(ai) < 100);
 			}
 		}
+	}
+
+	/**
+	 * Des rappels de weakref en Python : le premier appelle l'API du jeu, les autres comptent leurs passages.
+	 * Les objets meurent pendant le tour, leurs rappels attendent la fin du tour. gc.collect() ne fait rien en
+	 * combat : 30 Mo alloues par tour font passer le GC de l'isolate.
+	 */
+	private static final String WEAKREFS = """
+		import weakref, gc
+		ran = [0]
+		refused = ['-']
+		class A: pass
+		refs = []
+		def cb(r):
+		    ran[0] += 1
+		def game(r):
+		    try:
+		        Fight.me.life
+		        refused[0] = 'no'
+		    except BaseException:
+		        refused[0] = 'yes'
+		def turn():
+		    Registers.set('ran', str(ran[0]))
+		    Registers.set('refused', refused[0])
+		    for i in range(50):
+		        a = A()
+		        refs.append(weakref.ref(a, cb if i else game))
+		        del a
+		    junk = [bytearray(100000) for _ in range(300)]
+		""";
+
+	/** Operations des tours d'un combat de 8 tours de WEAKREFS ; registres 'ran' et 'refused' a la fin. */
+	private long[] weakrefTurns() throws Exception {
+		leek1.setRegister("ran", "0");
+		leek1.setRegister("refused", "-");
+		long[] ops = new long[8];
+		try (PolyglotSandbox sb = new PolyglotSandbox("python")) {
+			PolyglotEntityAI ai = build(sb, "python", WEAKREFS);
+			for (int t = 0; t < ops.length; t++) {
+				ai.resetCounter();
+				ai.runIA();
+				ops[t] = ai.operations();
+				Thread.sleep(50); // laisse au fil des rappels le temps de vider la file du GC
+			}
+		}
+		return ops;
+	}
+
+	/** Rappels lances en fin de tour, hors du compte du joueur (tours reproductibles), sans l'API du jeu. */
+	@Test
+	public void weakrefCallbacksRunAfterTheTurn() throws Exception {
+		initFightOnly();
+		long[] first = weakrefTurns();
+		assertTrue("rappels lances : " + leek1.getRegister("ran"), Long.parseLong(leek1.getRegister("ran")) > 0);
+		assertEquals("API du jeu refusee", "yes", leek1.getRegister("refused"));
+		// Le tour 1 importe weakref et gc : le chemin d'importlib depend encore de la vie de ses weakref (ecart accepte)
+		long[] second = weakrefTurns();
+		assertArrayEquals("operations des tours reproductibles", Arrays.copyOfRange(first, 1, first.length), Arrays.copyOfRange(second, 1, second.length));
 	}
 
 	/** La fin du combat (fermeture du sandbox) rend la cellule au pool. */
