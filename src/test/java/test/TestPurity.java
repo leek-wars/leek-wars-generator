@@ -47,6 +47,7 @@ public class TestPurity {
 		Assert.assertTrue(notPure("@pure function f() { useChip(1, getNearestEnemy()); return 0 } return f()"));
 		// I/O
 		Assert.assertTrue(notPure("@pure function f() { say(\"hi\"); return 0 } return f()"));
+		Assert.assertTrue(notPure("@pure function f() { sendNotification(\"hi\"); return 0 } return f()"));
 		// Registre persistant
 		Assert.assertTrue(notPure("@pure function f() { setRegister(\"a\", \"b\"); return 0 } return f()"));
 	}

@@ -31,7 +31,7 @@ public class FightFunctions {
 		"useChip", "useChipOnCell", "useWeapon", "useWeaponOnCell",
 		"summon", "resurrect", "setWeapon", "setLoadout",
 		// Communication
-		"say", "lama", "sendAll", "sendTo",
+		"say", "lama", "sendAll", "sendTo", "sendNotification",
 		// Map drawing / debugging
 		"mark", "markText", "clearMarks", "show", "pause",
 		// Persistent registers
