@@ -167,33 +167,38 @@ public class EntityAI extends AI {
 				return result;
 			}
 			if (value instanceof NativeObjectLeekValue instance) {
-				var owner = instance.getClass().getEnclosingClass();
-				if (owner == null || !owner.isInstance(ai.userClassOwner(instance.getClass()))) {
-					// Le lecteur n'a pas la classe : un objet anonyme de tous ses champs
-					var fields = INSTANCE_FIELDS.get(instance.getClass());
-					ai.ops(1 + fields.length);
-					var result = new ObjectLeekValue(ai, ai.objectClass);
-					copies.put(value, result);
-					for (var field : fields) {
-						result.addField(ai, field.getName(), copy(ai, fieldValue(field, instance), copies), AccessLevel.PUBLIC, false);
-					}
-					return result;
+				try {
+					return copyInstance(ai, instance, copies);
+				} catch (IllegalAccessException e) {
+					throw new IllegalStateException(e);
 				}
-				var result = LeekOperations.clone(ai, instance);
-				if (result == null) return null;
-				copies.put(value, result);
-				// Le constructeur de copie au niveau 1 garde les champs par référence
-				for (var field : INSTANCE_FIELDS.get(result.getClass())) {
-					if (Modifier.isFinal(field.getModifiers())) continue;
-					try {
-						field.set(result, copy(ai, field.get(result), copies));
-					} catch (IllegalAccessException e) {
-						throw new IllegalStateException(e);
-					}
+			}
+			return value;
+		}
+
+		private static Object copyInstance(EntityAI ai, NativeObjectLeekValue instance, IdentityHashMap<Object, Object> copies) throws LeekRunException, IllegalAccessException {
+			var owner = instance.getClass().getEnclosingClass();
+			if (owner == null || !owner.isInstance(ai.userClassOwner(instance.getClass()))) {
+				// Le lecteur n'a pas la classe : un objet anonyme de tous ses champs. Champ par champ
+				// plutôt que par le constructeur clés/valeurs : l'objet doit être dans `copies` avant
+				// la copie de ses champs, pour les cycles.
+				var fields = INSTANCE_FIELDS.get(instance.getClass());
+				ai.ops(1 + fields.length);
+				var result = new ObjectLeekValue(ai, ai.objectClass);
+				copies.put(instance, result);
+				for (var field : fields) {
+					result.addField(ai, field.getName(), copy(ai, field.get(instance), copies), AccessLevel.PUBLIC, false);
 				}
 				return result;
 			}
-			return value;
+			var result = LeekOperations.clone(ai, instance);
+			if (result == null) return null;
+			copies.put(instance, result);
+			// Le constructeur de copie au niveau 1 garde les champs par référence
+			for (var field : INSTANCE_FIELDS.get(result.getClass())) {
+				if (!Modifier.isFinal(field.getModifiers())) field.set(result, copy(ai, field.get(result), copies));
+			}
+			return result;
 		}
 
 		/**
@@ -205,25 +210,15 @@ public class EntityAI extends AI {
 			@Override
 			protected Field[] computeValue(Class<?> clazz) {
 				var fields = new ArrayList<Field>();
-				var hierarchy = new ArrayList<Class<?>>();
-				for (var c = clazz; c != null; c = c.getSuperclass()) hierarchy.add(0, c);
-				for (var c : hierarchy) {
-					for (var field : c.getDeclaredFields()) {
-						int modifiers = field.getModifiers();
-						if (Modifier.isPublic(modifiers) && !Modifier.isStatic(modifiers)) fields.add(field);
-					}
+				var parent = clazz.getSuperclass();
+				if (parent != null && parent != NativeObjectLeekValue.class) fields.addAll(List.of(get(parent)));
+				for (var field : clazz.getDeclaredFields()) {
+					int modifiers = field.getModifiers();
+					if (Modifier.isPublic(modifiers) && !Modifier.isStatic(modifiers)) fields.add(field);
 				}
 				return fields.toArray(new Field[0]);
 			}
 		};
-
-		private static Object fieldValue(Field field, Object instance) {
-			try {
-				return field.get(instance);
-			} catch (IllegalAccessException e) {
-				throw new IllegalStateException(e);
-			}
-		}
 	}
 
 	// Un IARunner => égale plus ou moins à une fonction, une partie de code
