@@ -104,6 +104,13 @@ def mergeServices = tasks.register('mergeServices') {
 	}
 }
 
+// Licence et avis tiers dans le jar. Par une copie : le jar s'écrit à la racine du projet, un
+// fichier pris directement à la racine en ferait une sortie du jar lui-même
+def licenseFiles = tasks.register('licenseFiles', Copy) {
+	from('LICENSE', 'THIRD-PARTY-NOTICES.md')
+	into layout.buildDirectory.dir('licenses')
+}
+
 jar {
 	archiveBaseName = "generator"
 	destinationDirectory = layout.buildDirectory.dir("..")
@@ -134,6 +141,12 @@ jar {
 		}
 	}
 	from(mergeServices)
+	from(licenseFiles) {
+		into 'META-INF/leek-wars-generator'
+	}
+	// Le même jar pour les mêmes sources : ni dates des fichiers ni ordre du disque
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
 }
 
 repositories {
