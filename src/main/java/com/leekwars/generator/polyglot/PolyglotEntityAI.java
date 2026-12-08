@@ -6,8 +6,10 @@ import java.lang.management.ThreadMXBean;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
@@ -146,18 +148,23 @@ public class PolyglotEntityAI extends EntityAI {
 	/** Temps CPU inexplique tolere par tour. */
 	private static final long UNEXPLAINED_TURN_TOLERANCE_NANOS = 250_000_000L;
 	/**
-	 * Tolerance d'une execution qui charge l'entree (1er tour, prechargement d'un hook, reconstruction du
-	 * contexte apres le cap RAM...) : parsing et imports, sans ops en face. Une base (modules importes,
+	 * Tolerance de l'execution qui charge l'entree : parsing et imports, sans ops en face. Une base (modules importes,
 	 * stdlib comprise) plus le parsing de l'entree au caractere (mesure : ~10 us en GraalPy en comptant
 	 * l'execution, ~1 us en GraalJS ; marges incluses). Seule l'entree compte : les autres fichiers du
 	 * compte ne sont pas forcement importes, et le joueur les choisit. Proportionnelle et non forfaitaire :
 	 * une petite IA dont le chargement brule ses 5 s de watchdog en natif est neutralisee des le 1er
-	 * depassement (cf WATCHDOG_UNEXPLAINED_NANOS). Le rechargement qui suit un depassement du watchdog n'y a pas droit : sinon chaque tour
-	 * coupe rechargeait l'entree et echappait au garde-fou, trois depassements par combat.
+	 * depassement (cf WATCHDOG_UNEXPLAINED_NANOS). Accordee une fois par combat (un prechargement de hook
+	 * jete la rend, cf discardHookLoad) et plafonnee sous le watchdog (LOAD_TOLERANCE_MAX_NANOS) : un
+	 * rechargement (contexte ferme par le watchdog, le cap RAM, la limite d'operations) n'y a pas droit,
+	 * sinon chaque tour qui fait fermer le contexte rechargerait l'entree en echappant au garde-fou.
 	 */
 	private static final long LOAD_TOLERANCE_BASE_NANOS = 1_000_000_000L;
 	private static final long LOAD_NANOS_PER_SOURCE_CHAR_PYTHON = 5_000;
 	private static final long LOAD_NANOS_PER_SOURCE_CHAR_JS = 2_000;
+	/** Plafond de la tolerance de chargement : en deca du watchdog du tour, quelle que soit la taille de l'entree. */
+	private static final long LOAD_TOLERANCE_MAX_NANOS = 3_000_000_000L;
+	/** Temps de transpilation des imports TS au build, au-dela duquel le reste est transpile a la lecture. */
+	private static final long TS_PREFETCH_BUDGET_NANOS = 5_000_000_000L;
 	/**
 	 * Au-dela de ce temps CPU inexplique cumule sur le combat, l'IA est neutralisee. Une IA legitime en
 	 * accumule aussi : le code froid des premiers tours d'un contexte coute 1 a 16 us par operation, et
@@ -200,7 +207,7 @@ public class PolyglotEntityAI extends EntityAI {
 	private long unexplainedFightBudgetNanos = DEFAULT_UNEXPLAINED_FIGHT_BUDGET_NANOS;
 	private long hostCalls;                    // appels de l'API de combat depuis le debut de l'execution
 	private long loadToleranceNanos;           // tolerance du chargement de l'entree dans l'execution, cf LOAD_TOLERANCE_BASE_NANOS
-	private boolean reloadAfterWatchdog;       // contexte ferme par le watchdog : le prochain chargement n'a pas de tolerance
+	private boolean loadToleranceUsed;         // tolerance de chargement deja accordee : une seule fois par combat
 
 	/**
 	 * Fraction du budget wall-clock du tour a laquelle le compteur d'operations synthetique atteint
@@ -476,16 +483,29 @@ public class PolyglotEntityAI extends EntityAI {
 		return validateSyntax(languageId, source, sandbox, 0);
 	}
 
+	/**
+	 * Verdicts de syntaxe par empreinte du source : une IA rejouee combat apres combat n'est parsee
+	 * qu'une fois (le parse demande un contexte isole complet). Le verdict ne depend que du source.
+	 */
+	private static final SourceCache<SyntaxProblem> SYNTAX_CACHE = new SourceCache<>(4096, 2_000_000L, p -> 64 + p.message.length());
+	private static final SyntaxProblem SYNTAX_OK = new SyntaxProblem("", 0, 0, 0, 0);
+
 	/** Idem, pour l'IA d'un fermier connu (compte dans le constat de saturation de l'isolate). */
 	public static SyntaxProblem validateSyntax(String languageId, String source, PolyglotSandbox sandbox, int farmer) {
 		if (usesEsModules(languageId, source)) {
 			return null;
+		}
+		String key = SourceCache.key(languageId, source);
+		SyntaxProblem cached = SYNTAX_CACHE.get(key);
+		if (cached != null) {
+			return cached == SYNTAX_OK ? null : cached;
 		}
 		Context probe = null;
 		PolyglotException outOfMemory;
 		try {
 			probe = sandbox.createContext(languageId);
 			probe.parse(languageId, source);
+			SYNTAX_CACHE.put(key, SYNTAX_OK);
 			return null;
 		} catch (PolyglotException e) {
 			// Isolate a court de memoire : pas une erreur du joueur. La sonde juge ; s'il l'est encore au
@@ -495,7 +515,11 @@ public class PolyglotEntityAI extends EntityAI {
 			} else if (probe == null) {
 				throw e; // contexte impossible a creer pour une autre raison : pas une erreur de syntaxe
 			} else {
-				return SyntaxProblem.from(e);
+				SyntaxProblem problem = SyntaxProblem.from(e);
+				if (e.isSyntaxError() && !e.isCancelled() && !e.isInterrupted()) {
+					SYNTAX_CACHE.put(key, problem); // une annulation ou une limite tient au moment, pas au source
+				}
+				return problem;
 			}
 		} finally {
 			if (probe != null) {
@@ -530,11 +554,8 @@ public class PolyglotEntityAI extends EntityAI {
 	public static EntityAI build(Generator generator, AIFile file, Entity entity, String languageId) {
 		try {
 			Fight fight = (Fight) entity.getFight();
+			PolyglotSandbox.requireEngine(languageId);
 			PolyglotSandbox sandbox = fight.getPolyglotSandbox(languageId);
-
-			// Multi-fichiers : on monte les fichiers du joueur (enumeres via la FileSystem LeekScript)
-			// pour que les import/require de l'IA resolvent leurs voisins, en lecture seule.
-			PolyglotFileSystem fs = buildFileSystem(file, languageId);
 
 			String source = file.getCode();
 			if (isTypeScript(file.getPath())) {
@@ -557,12 +578,22 @@ public class PolyglotEntityAI extends EntityAI {
 				}
 			}
 
+			// Multi-fichiers : on monte les fichiers du joueur (enumeres via la FileSystem LeekScript)
+			// pour que les import/require de l'IA resolvent leurs voisins, en lecture seule. Apres la
+			// validation de l'entree : une IA invalide ne fait pas transpiler ses imports.
+			PolyglotFileSystem fs = buildFileSystem(file, languageId);
+
 			// TS : l'entree est importee via son alias .js/.mjs (graaljs charge un module par extension).
 			String entryPath = isTypeScript(file.getPath()) ? tsAlias(file.getPath()) : file.getPath();
 			PolyglotEntityAI ai = new PolyglotEntityAI(languageId, source, entryPath, fs, sandbox);
 			ai.setEntity(entity);
 			ai.setLogs((LeekLog) entity.getLogs());
 			return ai;
+		} catch (PolyglotSandbox.LanguageUnavailableException e) {
+			// Moteur du langage absent de ce serveur (image isolate manquante, plateforme non prise en
+			// charge) : ni une erreur de compilation ni un bug a rapporter a chaque combat.
+			((LeekLog) entity.getLogs()).addSystemLog(LeekLog.SERROR, Error.INVALID_AI, new String[] { e.getMessage() });
+			return new EntityAI(entity, (LeekLog) entity.getLogs());
 		} catch (Exception e) {
 			generator.exception(e, (Fight) entity.getFight(), entity.getFarmer(), file);
 			((LeekLog) entity.getLogs()).addSystemLog(LeekLog.SERROR, Error.COMPILE_JAVA);
@@ -642,6 +673,7 @@ public class PolyglotEntityAI extends EntityAI {
 		// Memoisation par fichier : le module loader peut relire un meme fichier (resolution + lecture,
 		// voisin importe par plusieurs fichiers), on ne le transpile qu'une fois par chargement d'IA.
 		final Map<String, String> transpileCache = new HashMap<>();
+		final Map<String, List<String>> importsOf = new HashMap<>();
 		Function<String, String> tsRead = path -> {
 			String real = aliasToReal.getOrDefault(path, path);
 			String cached = transpileCache.get(real);
@@ -655,6 +687,7 @@ public class PolyglotEntityAI extends EntityAI {
 			String result;
 			if (isTypeScript(real)) {
 				TypeScriptTranspiler.Result tr = TypeScriptTranspiler.transpile(code, real);
+				importsOf.put(real, tr.imports);
 				// Erreur de compilation dans un fichier importe : on emet un module qui leve, pour que la
 				// rejection d'import() remonte le diagnostic (sinon un outputText partiel le masquerait).
 				result = tr.ok() ? tr.js
@@ -665,7 +698,36 @@ public class PolyglotEntityAI extends EntityAI {
 			transpileCache.put(real, result);
 			return result;
 		};
-		return new PolyglotFileSystem(mounted, tsRead, pass, PolyglotFileSystem.JS_PROBE_EXTENSIONS, entry.getPath());
+		PolyglotFileSystem fs = new PolyglotFileSystem(mounted, tsRead, pass, PolyglotFileSystem.JS_PROBE_EXTENSIONS, entry.getPath());
+		prefetchTsImports(fs, entry.getPath(), tsRead, importsOf, aliasToReal, realPaths);
+		importsOf.clear(); // ne sert qu'au prechargement ; tsRead reste en vie tout le combat
+		return fs;
+	}
+
+	/**
+	 * Les modules TS que l'entree importe (transitivement) sont transpiles ICI, au build : sinon le
+	 * chargeur les lirait au 1er tour, transpilation comprise, sous le watchdog de l'IA. Un import
+	 * calcule (import(variable)), ou au-dela du budget, reste transpile a la lecture.
+	 */
+	private static void prefetchTsImports(PolyglotFileSystem fs, String entryPath, Function<String, String> tsRead,
+			Map<String, List<String>> importsOf, Map<String, String> aliasToReal, Set<String> realPaths) {
+		ArrayDeque<String> pending = new ArrayDeque<>();
+		Set<String> seen = new HashSet<>();
+		pending.add(entryPath);
+		seen.add(entryPath);
+		long deadline = System.nanoTime() + TS_PREFETCH_BUDGET_NANOS;
+		while (!pending.isEmpty() && System.nanoTime() - deadline < 0) {
+			String file = pending.poll();
+			tsRead.apply(file);
+			for (String specifier : importsOf.getOrDefault(file, List.of())) {
+				String target = fs.resolveImport(file, specifier);
+				if (target == null) continue;
+				String real = aliasToReal.getOrDefault(target, target);
+				if (isTypeScript(real) && realPaths.contains(real) && seen.add(real)) {
+					pending.add(real);
+				}
+			}
+		}
 	}
 
 	/** Encode une chaine en litteral JS entre guillemets (message d'un module de fallback, chemin d'import). */
@@ -835,13 +897,12 @@ public class PolyglotEntityAI extends EntityAI {
 
 	/**
 	 * Chargement de l'entree, selon le mode (module ES / script) : au 1er tour, au prechargement d'un hook,
-	 * et a chaque reconstruction du contexte (apres le watchdog, le cap RAM...). Ouvre la tolerance de
-	 * l'execution au garde-fou CPU, sauf apres un depassement du watchdog, cf LOAD_TOLERANCE_BASE_NANOS.
+	 * et a chaque reconstruction du contexte. Ouvre la tolerance de chargement, cf LOAD_TOLERANCE_BASE_NANOS.
 	 */
 	private Value loadEntryFirstTurn() throws LeekRunException {
-		loadToleranceNanos = reloadAfterWatchdog ? 0 : LOAD_TOLERANCE_BASE_NANOS
-			+ source.length() * (isPython() ? LOAD_NANOS_PER_SOURCE_CHAR_PYTHON : LOAD_NANOS_PER_SOURCE_CHAR_JS);
-		reloadAfterWatchdog = false;
+		loadToleranceNanos = loadToleranceUsed ? 0 : Math.min(LOAD_TOLERANCE_MAX_NANOS, LOAD_TOLERANCE_BASE_NANOS
+			+ source.length() * (isPython() ? LOAD_NANOS_PER_SOURCE_CHAR_PYTHON : LOAD_NANOS_PER_SOURCE_CHAR_JS));
+		loadToleranceUsed = true;
 		if (jsModule) {
 			// Module ES charge via le FS (import d'un chemin absolu) -> ses imports relatifs
 			// resolvent contre /ai. Un `function turn()` de premier niveau y est module-scoped : l'epilogue
@@ -1936,17 +1997,23 @@ public class PolyglotEntityAI extends EntityAI {
 			// L'erreur elle-meme sera levee et rapportee au tour 1, en rechargeant : pas d'avertissement
 			// de hook par-dessus, qui ne ferait que brouiller le vrai diagnostic.
 			hookSkip = HookSkip.LOAD_FAILED;
-			closeContext();
+			discardHookLoad();
 			return false;
 		} finally {
 			acted = endHookLoad();
 		}
 		if (entry == null || acted) {
 			hookSkip = acted ? HookSkip.TOP_LEVEL_ACTS : HookSkip.NO_TURN;
-			closeContext();
+			discardHookLoad();
 			return false;
 		}
 		return true;
+	}
+
+	/** Chargement anticipe jete : le chargement du 1er tour garde sa tolerance (une seule fois, preload compris). */
+	private void discardHookLoad() {
+		closeContext();
+		loadToleranceUsed = false;
 	}
 
 	/** Pourquoi le chargement speculatif d'un hook a ete jete (cf {@link #warnAboutSkippedHooks}). */
@@ -2112,7 +2179,6 @@ public class PolyglotEntityAI extends EntityAI {
 		// Avant la fermeture du contexte, qui prend son temps : seul compte le retard du tour sur le tir.
 		long overshootMs = (System.nanoTime() - execution.firedNanos().get()) / 1_000_000;
 		closeContext();
-		reloadAfterWatchdog = true; // cf LOAD_TOLERANCE_BASE_NANOS
 		if (overshootMs > NATIVE_OVERSHOOT_MS) {
 			disable("apres un tour fini " + overshootMs + " ms apres l'interruption : travail natif qu'elle ne coupe pas");
 		}

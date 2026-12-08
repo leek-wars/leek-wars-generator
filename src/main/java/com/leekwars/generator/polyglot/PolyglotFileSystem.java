@@ -172,16 +172,35 @@ public class PolyglotFileSystem implements FileSystem {
 	 */
 	public String resolveDataPath(String fromModule, String path) {
 		if (path == null || path.isEmpty()) return null;
-		String resolved;
-		try {
-			Path base = fromModule != null && fromModule.startsWith(MOUNT + "/") ? Path.of(fromModule).getParent() : Path.of(MOUNT, entryDir);
-			resolved = abs(path.startsWith("/") ? Path.of(MOUNT, path.substring(1)) : base.resolve(path)).toString();
-		} catch (java.nio.file.InvalidPathException e) { // caractère nul…
-			return null;
-		}
+		Path base = fromModule != null && fromModule.startsWith(MOUNT + "/") ? Path.of(fromModule).getParent() : Path.of(MOUNT, entryDir);
+		Path p = under(base, path);
+		if (p == null) return null;
+		String resolved = p.toString();
 		if (!resolved.startsWith(MOUNT + "/")) return null;
 		String leekPath = resolved.substring(MOUNT.length() + 1);
 		return java.util.Arrays.asList(leekPath.split("/")).contains(".git") ? null : leekPath;
+	}
+
+	/**
+	 * Fichier vise par un import ecrit dans {@code fromLeekPath}, comme le chargeur le resoudrait :
+	 * relatif au dossier de l'importeur ({@code ./}, {@code ../}), depuis la racine sinon, puis
+	 * sondage d'extension et replis de {@link #probe}. null s'il sort du dossier du joueur.
+	 */
+	public String resolveImport(String fromLeekPath, String specifier) {
+		if (specifier == null || specifier.isEmpty()) return null;
+		boolean relative = specifier.startsWith("./") || specifier.startsWith("../");
+		Path p = under(relative ? Path.of(mountPath(fromLeekPath)).getParent() : Path.of(MOUNT), specifier);
+		String leek = p == null ? null : toLeekPath(p);
+		return leek == null || leek.isEmpty() ? null : leek;
+	}
+
+	/** {@code path} resolu contre {@code base}, ou depuis le point de montage s'il commence par /. null si invalide (caractere nul…). */
+	private static Path under(Path base, String path) {
+		try {
+			return abs(path.startsWith("/") ? Path.of(MOUNT, path.substring(1)) : base.resolve(path));
+		} catch (java.nio.file.InvalidPathException e) {
+			return null;
+		}
 	}
 
 	/** Chemin virtuel absolu d'un fichier LeekScript (ex: "strategie.js" -> "/ai/strategie.js"). */

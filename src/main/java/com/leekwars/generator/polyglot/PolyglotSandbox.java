@@ -306,6 +306,47 @@ public class PolyglotSandbox implements AutoCloseable {
 	}
 
 	/**
+	 * Le moteur d'un langage ne peut pas etre construit sur ce serveur : image isolate absente ou
+	 * plateforme qu'elle ne couvre pas (elle n'existe qu'en linux-amd64). Le message est destine au
+	 * joueur (journal du combat) ; la cause, a l'exploitant.
+	 */
+	public static final class LanguageUnavailableException extends IllegalStateException {
+		LanguageUnavailableException(String languageId, RuntimeException cause) {
+			super(("js".equals(languageId) ? "JavaScript/TypeScript" : "python".equals(languageId) ? "Python" : languageId)
+					+ " AIs are not available on this server: no GraalVM isolate for " + System.getProperty("os.name")
+					+ "-" + System.getProperty("os.arch") + " (built for linux-amd64 only, see libs/fetch-isolate.sh)", cause);
+		}
+	}
+
+	/**
+	 * Echec definitif de construction d'un engine : langage indisponible si l'image isolate n'est pas
+	 * fournie pour cette plateforme, sinon l'erreur telle quelle (une panne du serveur, a rapporter).
+	 */
+	private static RuntimeException unavailableOr(String languageId, RuntimeException e) {
+		boolean linuxAmd64 = System.getProperty("os.name", "").toLowerCase().startsWith("linux")
+				&& "amd64".equals(System.getProperty("os.arch"));
+		boolean bundled = PolyglotSandbox.class.getClassLoader().getResource(ISOLATE_RESOURCE_CLASS) != null;
+		if (linuxAmd64 && bundled) {
+			return e;
+		}
+		Log.w("PolyglotSandbox", "Moteur " + languageId + " indisponible : " + e);
+		var unavailable = new LanguageUnavailableException(languageId, e);
+		UNAVAILABLE.put(languageId, unavailable);
+		return unavailable;
+	}
+
+	/** Langages sans image isolate sur cette plateforme : l'echec est definitif, inutile de reconstruire l'engine. */
+	private static final Map<String, LanguageUnavailableException> UNAVAILABLE = new ConcurrentHashMap<>();
+
+	/** Classe d'entree de l'image isolate (libs/js-isolate-resources-linux-amd64.jar). */
+	private static final String ISOLATE_RESOURCE_CLASS = "com/oracle/truffle/isolate/resource/js/linux/amd64/PolyglotIsolateResource.class";
+
+	/** Leve {@link LanguageUnavailableException} si le moteur de ce langage ne peut pas etre construit ici. */
+	public static void requireEngine(String languageId) {
+		engineFor(languageId);
+	}
+
+	/**
 	 * Engine isolate (SandboxPolicy.ISOLATED) pour un langage, cree a la demande et partage.
 	 *
 	 * <p>Deux replis gracieux (echelle, jamais d'echec du combat pour un probleme d'image) :
@@ -323,6 +364,10 @@ public class PolyglotSandbox implements AutoCloseable {
 	 * </ul>
 	 */
 	private static Engine engineFor(String languageId) {
+		LanguageUnavailableException unavailable = UNAVAILABLE.get(languageId);
+		if (unavailable != null) {
+			throw unavailable;
+		}
 		return ENGINES.computeIfAbsent(languageId, lang -> {
 			// L'image isolate combinee (js+python) embarque l'instrument pour TOUS ses langages ;
 			// si une image officielle (sans instrument) est revenue, l'echelle de replis ci-dessous
@@ -336,14 +381,14 @@ public class PolyglotSandbox implements AutoCloseable {
 					return engine;
 				} catch (IllegalArgumentException e) {
 					if (!withCounter) {
-						throw e;
+						throw unavailableOr(lang, e);
 					}
 					Log.w("PolyglotSandbox", "Instrument " + StatementCounter.ID
 							+ " indisponible (image isolate officielle ?) : " + e.getMessage());
 					withCounter = false;
 				} catch (IllegalStateException e) {
 					if (external) {
-						throw e;
+						throw unavailableOr(lang, e);
 					}
 					Log.w("PolyglotSandbox", "Isolate in-process indisponible pour " + lang
 							+ " (une seule lib isolate par JVM) : bascule en isolate processus externe. "
@@ -373,27 +418,33 @@ public class PolyglotSandbox implements AutoCloseable {
 
 	/** Racine de la stdlib GraalPy (decouverte une fois, mise en cache). */
 	private static volatile Path pythonStdlibRoot;
-	private static volatile boolean pythonStdlibProbed;
+	/** Echeance (nanoTime) avant laquelle une sonde qui a echoue n'est pas retentee ; null avant tout echec. */
+	private static Long pythonStdlibRetryAt;
+	/** Delai entre deux sondes apres un echec : un echec passager ne coupe pas le multi-fichiers jusqu'au redemarrage. */
+	private static final long PYTHON_STDLIB_RETRY_NANOS = 60_000_000_000L;
 
 	/**
 	 * Racine du python-home GraalPy (sa stdlib .py extraite dans ~/.cache), a deleguer en lecture
 	 * seule pour que le multi-fichiers Python n'ecrase pas la stdlib. Decouverte par un contexte
-	 * Python jetable (une fois par JVM). null si Python indisponible -&gt; multi-fichiers Python off.
+	 * Python jetable. null si Python indisponible -&gt; multi-fichiers Python off ;
+	 * la sonde est retentee au plus une fois par minute.
 	 */
 	public static Path pythonStdlibRoot() {
-		if (!pythonStdlibProbed) {
-			synchronized (PolyglotSandbox.class) {
-				if (!pythonStdlibProbed) {
-					try (Context boot = buildPastCollectedContextCleanup(Context.newBuilder("python").allowIO(IOAccess.ALL)::build, "python")) {
-						pythonStdlibRoot = Path.of(boot.eval("python", "import sys; sys.prefix").asString()).toAbsolutePath().normalize();
-					} catch (Exception e) {
-						pythonStdlibRoot = null;
-					}
-					pythonStdlibProbed = true;
+		Path root = pythonStdlibRoot;
+		if (root != null) {
+			return root;
+		}
+		synchronized (PolyglotSandbox.class) {
+			if (pythonStdlibRoot == null && (pythonStdlibRetryAt == null || System.nanoTime() - pythonStdlibRetryAt >= 0)) {
+				try (Context boot = buildPastCollectedContextCleanup(Context.newBuilder("python").allowIO(IOAccess.ALL)::build, "python")) {
+					pythonStdlibRoot = Path.of(boot.eval("python", "import sys; sys.prefix").asString()).toAbsolutePath().normalize();
+				} catch (Exception e) {
+					Log.w("PolyglotSandbox", "Racine de la stdlib Python introuvable, multi-fichiers Python coupe pour l'instant : " + e);
+					pythonStdlibRetryAt = System.nanoTime() + PYTHON_STDLIB_RETRY_NANOS;
 				}
 			}
+			return pythonStdlibRoot;
 		}
-		return pythonStdlibRoot;
 	}
 
 	/** Contexte isole et verrouille, sans systeme de fichiers (IA mono-fichier). */

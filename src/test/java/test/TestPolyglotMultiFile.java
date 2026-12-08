@@ -14,6 +14,7 @@ import com.leekwars.generator.fight.entity.EntityAI;
 import com.leekwars.generator.leek.Leek;
 import com.leekwars.generator.leek.LeekLog;
 import com.leekwars.generator.polyglot.PolyglotEntityAI;
+import com.leekwars.generator.polyglot.TypeScriptTranspiler;
 import com.leekwars.generator.polyglot.PolyglotFileSystem;
 import com.leekwars.generator.polyglot.PolyglotSandbox;
 
@@ -637,6 +638,35 @@ public class TestPolyglotMultiFile extends FightTestBase {
 			EntityAI ai = PolyglotEntityAI.build(generator, entry, leek1, "python");
 			long r = ((Number) ai.runIA()).longValue();
 			Assert.assertEquals("build() doit enumerer + monter le voisin en sous-dossier", 9, r);
+		} finally {
+			LeekScript.setFileSystem(prev);
+			fight.closePolyglotSandbox();
+		}
+	}
+
+	@Test
+	public void tsImportsAreTranspiledAtBuild() throws Exception {
+		// Les modules que l'entree importe, transitivement, sont transpiles par build() : le 1er tour
+		// ne transpile plus rien sous le watchdog. Un fichier que rien n'importe ne l'est pas.
+		initFightOnly();
+		String tag = "// " + System.nanoTime() + "\n";
+		Map<String, String> files = new HashMap<>();
+		files.put("util.ts", tag + "export function sq(x: number): number { return x * x; }\n");
+		files.put("ia/lib.ts", tag + "import { sq } from '../util.js';\nexport const nine: number = sq(3);\n");
+		files.put("ia/main.ts", tag + "import { nine } from './lib.js';\nimport type { Unused } from './types.js';\nexport function turn(): number { return nine; }\n");
+		files.put("ia/other.ts", tag + "export const x: number = 1;\n");
+		leek1.setLogs(new LeekLog(farmerLog, leek1));
+		leek1.setFight(fight);
+		leek1.setBirthTurn(1);
+		FileSystem prev = LeekScript.getFileSystem();
+		try {
+			LeekScript.setFileSystem(new MemFileSystem(1, files));
+			AIFile entry = new AIFile("ia/main.ts", files.get("ia/main.ts"), 1L, 4, 1, false);
+			EntityAI ai = PolyglotEntityAI.build(generator, entry, leek1, "js");
+			Assert.assertTrue(TypeScriptTranspiler.isCached(files.get("ia/lib.ts"), "ia/lib.ts"));
+			Assert.assertTrue(TypeScriptTranspiler.isCached(files.get("util.ts"), "util.ts"));
+			Assert.assertFalse(TypeScriptTranspiler.isCached(files.get("ia/other.ts"), "ia/other.ts"));
+			Assert.assertEquals(9L, ((Number) ai.runIA()).longValue());
 		} finally {
 			LeekScript.setFileSystem(prev);
 			fight.closePolyglotSandbox();

@@ -70,6 +70,50 @@ public class TestTypeScriptTranspiler {
 	}
 
 	@Test
+	public void listsImportsAndCachesBySource() {
+		String ts = "// " + System.nanoTime() + "\nimport { a } from './a.js';\nexport * from \"../b.mjs\";\n"
+			+ "export function turn(): void { import('./c.js'); }";
+		TypeScriptTranspiler.Result r = TypeScriptTranspiler.transpile(ts, "x/ai.ts");
+		Assert.assertTrue(r.ok());
+		Assert.assertEquals(java.util.List.of("./a.js", "../b.mjs", "./c.js"), r.imports);
+		Assert.assertSame("meme source, meme nom : resultat en cache", r, TypeScriptTranspiler.transpile(ts, "x/ai.ts"));
+		Assert.assertNotSame("le nom de fichier entre dans la sourcemap", r, TypeScriptTranspiler.transpile(ts, "y/ai.ts"));
+	}
+
+	@Test
+	public void validateSyntaxCachesVerdicts() throws Exception {
+		try (var sb = new com.leekwars.generator.polyglot.PolyglotSandbox("js", "python")) {
+			String bad = "# " + System.nanoTime() + "\ndef turn(:\n";
+			SyntaxProblem p = PolyglotEntityAI.validateSyntax("python", bad, sb);
+			Assert.assertNotNull(p);
+			Assert.assertSame("verdict en cache", p, PolyglotEntityAI.validateSyntax("python", bad, sb));
+			String good = "// " + System.nanoTime() + "\nvar x = 1;";
+			Assert.assertNull(PolyglotEntityAI.validateSyntax("js", good, sb));
+			Assert.assertNull(PolyglotEntityAI.validateSyntax("js", good, sb));
+			Assert.assertNotNull("le langage entre dans la cle", PolyglotEntityAI.validateSyntax("python", good, sb));
+		}
+	}
+
+	@Test
+	public void transpilesConcurrently() throws Exception {
+		var pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+		try {
+			var futures = new java.util.ArrayList<java.util.concurrent.Future<TypeScriptTranspiler.Result>>();
+			for (int i = 0; i < 8; i++) {
+				String ts = "// " + System.nanoTime() + " " + i + "\nconst v: number = " + i + ";";
+				futures.add(pool.submit(() -> TypeScriptTranspiler.transpile(ts, "ai.ts")));
+			}
+			for (int i = 0; i < futures.size(); i++) {
+				TypeScriptTranspiler.Result r = futures.get(i).get();
+				Assert.assertTrue(r.diagnostics.toString(), r.ok());
+				Assert.assertTrue(r.js, r.js.contains("const v = " + i + ";"));
+			}
+		} finally {
+			pool.shutdownNow();
+		}
+	}
+
+	@Test
 	public void validateSyntaxForFileReportsTsError() {
 		// Validation orientee fichier (chemin daemon) : un .ts errone -> diagnostic localise, sans sandbox.
 		SyntaxProblem p = PolyglotEntityAI.validateSyntaxForFile(
