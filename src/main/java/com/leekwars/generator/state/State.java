@@ -1215,13 +1215,12 @@ public class State {
 			return Attack.USE_NOT_ENOUGH_TP;
 		}
 
-		// Nombre d'utilisations par tour
-		if (weapon.getAttack().getMaxUses() != -1 && launcher.getItemUses(weapon.getId()) >= weapon.getAttack().getMaxUses()) {
+		if (maxUsesReached(launcher, weapon.getId(), weapon.getAttack())) {
 			return Attack.USE_MAX_USES;
 		}
 
-		// Position
-		if (!map.canUseAttack(launcher.getCell(), target, weapon.getAttack())) {
+		// Position : comme une puce, une arme sans ligne de vue ne vise pas un obstacle
+		if (!map.canUseAttack(launcher.getCell(), target, weapon.getAttack()) || !target.isWalkable()) {
 			return Attack.USE_INVALID_POSITION;
 		}
 
@@ -1242,6 +1241,11 @@ public class State {
 		return result;
 	}
 
+	/** Nombre d'utilisations par tour de l'objet atteint (max_uses -1 = illimité). */
+	private static boolean maxUsesReached(Entity entity, int item, Attack attack) {
+		return attack.getMaxUses() != -1 && entity.getItemUses(item) >= attack.getMaxUses();
+	}
+
 	public int useChip(int caster, int targetCell, Chip template) {
 
 		return useChip(getEntity(caster), getMap().getCell(targetCell), template);
@@ -1258,8 +1262,7 @@ public class State {
 		if (hasCooldown(caster, template)) {
 			return Attack.USE_INVALID_COOLDOWN;
 		}
-		// Nombre d'utilisations par tour
-		if (template.getAttack().getMaxUses() != -1 && caster.getItemUses(template.getId()) >= template.getAttack().getMaxUses()) {
+		if (maxUsesReached(caster, template.getId(), template.getAttack())) {
 			return Attack.USE_MAX_USES;
 		}
 		if (!target.isWalkable() || !map.canUseAttack(caster.getCell(), target, template.getAttack())) {
@@ -1448,6 +1451,9 @@ public class State {
 		if (hasCooldown(caster, template)) {
 			return -3;
 		}
+		if (maxUsesReached(caster, template.getId(), template.getAttack())) {
+			return Attack.USE_MAX_USES;
+		}
 		if (!map.canUseAttack(caster.getCell(), target, template.getAttack())) {
 			return -4;
 		}
@@ -1502,6 +1508,7 @@ public class State {
 		}
 
 		caster.useTP(template.getCost());
+		caster.addItemUse(template.getId());
 
 		return result;
 	}
@@ -1519,6 +1526,9 @@ public class State {
 		}
 		if (hasCooldown(caster, template)) {
 			return Attack.USE_INVALID_COOLDOWN;
+		}
+		if (maxUsesReached(caster, template.getId(), template.getAttack())) {
+			return Attack.USE_MAX_USES;
 		}
 		EffectParameters params = template.getAttack().getEffectParametersByType(Effect.TYPE_RESURRECT);
 		if (params == null || !target.available(map) || !target_entity.isDead()) {
@@ -1554,6 +1564,7 @@ public class State {
 		}
 
 		caster.useTP(template.getCost());
+		caster.addItemUse(template.getId());
 
 		return result;
 	}

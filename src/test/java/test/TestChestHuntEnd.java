@@ -61,4 +61,16 @@ public class TestChestHuntEnd extends FightTestBase {
 		fight.computeWinner(false);
 		Assert.assertEquals(-1, fight.getWinner());
 	}
+
+	/** Match nul hors chasse : le coffre, plus de vie que les poireaux, ne gagne pas au départage. */
+	@Test
+	public void lifeTiebreakIgnoresTheChestTeam() throws Exception {
+		Leek leek2 = defaultLeek(2, "L2");
+		fight.getState().addEntity(2, leek2);
+		initFightOnly();
+		leek2.removeLife(10, 0, leek1, DamageType.DIRECT, null, null);
+		Assert.assertTrue(chest.getLife() > leek1.getLife());
+		fight.computeWinner(true);
+		Assert.assertEquals(0, fight.getWinner());
+	}
 }

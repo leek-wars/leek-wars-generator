@@ -300,6 +300,8 @@ public class Fight {
 			int winners = 0;
 			int candidate = -1;
 			for (int t = 0; t < state.getTeams().size(); ++t) {
+				// L'équipe coffre ne gagne pas un combat : exclue du départage comme du décompte
+				if (state.getTeams().get(t).containsChest()) continue;
 				int life = state.getTeams().get(t).getLife();
 				if (life > maxLife) {
 					maxLife = life;

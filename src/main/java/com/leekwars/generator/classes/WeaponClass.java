@@ -298,7 +298,7 @@ public class WeaponClass {
 		}
 		if (weapon == null)
 			return false;
-		if (target != null) {
+		if (target != null && target.isWalkable()) {
 			return ai.getState().getMap().canUseAttack(ai.getEntity().getCell(), target, weapon.getAttack());
 		}
 		return false;
