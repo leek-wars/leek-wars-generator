@@ -67,6 +67,11 @@ l'isolate partagé passe selon la charge du worker.
 Le masque de censure de `say()` est tiré de la graine du combat, sans consommer son RNG : le texte
 d'un message ne décale pas les tirages suivants.
 
+Exception voulue : `getDate()`, `getTime()` et `getTimestamp()` (et `System.date/time/timestamp` en
+JS/Python) rendent l'heure réelle de génération du combat (`State.date`, fixe pendant le combat).
+Un rejeu par la graine, généré plus tard, en obtient une autre : la documentation joueur le dit, ne
+pas les figer. Les registres, persistants d'un combat à l'autre, empêchent aussi un rejeu identique.
+
 Les préludes ne laissent aucun nom interne au joueur (`__lw_*`, `_lw_*`), sauf `__lw_real` et
 `__lw_counter`. `TestPolyglotSecurity` le vérifie et fige les suites aléatoires d'une seed : un
 tirage déplacé change tous les combats rejoués.
