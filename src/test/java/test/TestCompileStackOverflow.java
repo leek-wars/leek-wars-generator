@@ -6,15 +6,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Assert;
 import org.junit.Test;
 
-import com.leekwars.generator.Generator;
 import com.leekwars.generator.leek.Leek;
 
 import leekscript.compiler.AIFile;
 
 /**
- * 5pilow/leek-wars#5318 : le compilateur LeekScript est récursif et peut déborder la pile
- * sur une expression imbriquée très profondément. Le StackOverflowError remontait jusqu'au
- * worker et faisait tomber tout le combat ; seule l'IA fautive doit être invalide.
+ * Le compilateur LeekScript est récursif : une expression imbriquée très profondément faisait
+ * déborder la pile, et le StackOverflowError tombait jusqu'au worker. Il la refuse maintenant
+ * à l'analyse (NESTING_TOO_DEEP), même sur une petite pile : une erreur du joueur, pas une
+ * erreur serveur, et seule l'IA fautive est invalide.
  */
 public class TestCompileStackOverflow extends FightTestBase {
 
@@ -63,37 +63,28 @@ public class TestCompileStackOverflow extends FightTestBase {
 		return reported.stream().filter(e -> e instanceof StackOverflowError).count();
 	}
 
-	/**
-	 * Même débordement à l'analyse (sauvegarde dans l'éditeur, via le démon) : erreur interne,
-	 * pas d'exception. Analysée deux fois, l'IA n'est signalée qu'une fois en erreur serveur.
-	 */
+	/** À l'analyse (sauvegarde dans l'éditeur, via le démon) : l'erreur du joueur, aucune erreur serveur. */
 	@Test
-	public void deepExpressionAnalyzeReturnsInternalError() throws Exception {
-		// Chemin unique : l'id de l'IA (dérivé du chemin) sert au dédoublonnage, qui vit tout le processus
+	public void deepExpressionAnalyzeReturnsNestingError() throws Exception {
 		AIFile file = newAIFile(deepExpression(), 1);
 		var reported = captureReportedErrors(() -> runWithSmallStack(() -> {
-			for (int i = 0; i < 2; i++) {
-				var result = generator.analyzeAI(file, 0);
-				Assert.assertFalse(result.success);
-				Assert.assertEquals(leekscript.common.Error.INTERNAL_ERROR.ordinal(), result.informations.get(0).get(6).asInt());
-			}
+			var result = generator.analyzeAI(file, 0);
+			Assert.assertFalse(result.success);
+			Assert.assertEquals(leekscript.common.Error.NESTING_TOO_DEEP.ordinal(), result.informations.get(0).get(6).asInt());
 		}));
-		Assert.assertEquals("signalé une fois par IA : " + reported, 1, countOverflows(reported));
+		Assert.assertEquals("aucune erreur serveur : " + reported, 0, countOverflows(reported));
 	}
 
-	/** Téléchargement de l'IA fusionnée (includes) : le débordement rend un message, il ne s'échappe plus. */
+	/** Téléchargement de l'IA fusionnée (includes) : un message, pas d'exception. */
 	@Test
 	public void deepExpressionDownloadReturnsMessage() throws Exception {
 		AIFile file = newAIFile(deepExpression(), 1);
 		var merged = new AtomicReference<String>();
 		runWithSmallStack(() -> merged.set(generator.downloadAI(file)));
-		Assert.assertEquals(Generator.compilerStackOverflowMessage(file), merged.get());
+		Assert.assertTrue(merged.get(), merged.get().contains("NESTING_TOO_DEEP"));
 	}
 
-	/**
-	 * Deux entités partagent l'IA fautive : elles seules sont invalides, le joueur lit pourquoi,
-	 * et l'erreur serveur n'est signalée qu'une fois (pas une par entité ni par combat).
-	 */
+	/** Deux entités partagent l'IA fautive : elles seules sont invalides, et le joueur lit pourquoi. */
 	@Test
 	public void deepExpressionInvalidatesOnlyItsAI() throws Exception {
 		AIFile deep = newAIFile(deepExpression(), leek1.getId());
@@ -106,7 +97,7 @@ public class TestCompileStackOverflow extends FightTestBase {
 		Assert.assertNull("l'IA qui ne compile pas n'a pas joué", leek1.getRegister("ran"));
 		Assert.assertNull("l'IA qui ne compile pas n'a pas joué (2e entité)", leek3.getRegister("ran"));
 		Assert.assertEquals("l'autre IA a joué son combat", "1", leek2.getRegister("ran"));
-		Assert.assertEquals("signalé une fois pour l'IA, pas par entité : " + reported, 1, countOverflows(reported));
-		Assert.assertTrue("le joueur lit la cause", farmerLog.toJSON().toString().contains("expression too deeply nested"));
+		Assert.assertEquals("aucune erreur serveur : " + reported, 0, countOverflows(reported));
+		Assert.assertTrue("le joueur lit la cause", farmerLog.toJSON().toString().contains("NESTING_TOO_DEEP"));
 	}
 }
