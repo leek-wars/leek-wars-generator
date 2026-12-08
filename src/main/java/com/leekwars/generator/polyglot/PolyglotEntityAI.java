@@ -934,7 +934,19 @@ public class PolyglotEntityAI extends EntityAI {
 		// pointaient encore sur le Date d'origine, permettant de recuperer l'horloge reelle via .constructor.now().
 		+ "Object.defineProperty(D.prototype,'constructor',{value:L,writable:false,configurable:false});"
 		+ "globalThis.Date=L;})();"
-		+ "if(typeof performance!=='undefined'){performance.now=function(){return 0;};}";
+		+ "if(typeof performance!=='undefined'){performance.now=function(){return 0;};}"
+		// Le ramasse-miettes de l'isolate partage passe quand la charge du worker le decide : une cible
+		// de WeakRef ou de FinalizationRegistry reste donc vivante tant que la reference (le registre)
+		// l'est, sinon deref() et les rappels de finalisation varieraient d'un rejeu a l'autre.
+		+ "(function(){var pins=new WeakMap(),RA=Reflect.apply,RC=Reflect.construct;"
+		+ "function seal(o,n,v){Object.defineProperty(o,n,{value:v,writable:false,configurable:false});}"
+		+ "function pin(k,t){var l=pins.get(k);if(!l){l=[];pins.set(k,l);}l.push(t);}"
+		+ "if(typeof WeakRef==='function'){var W=WeakRef;"
+		+ "var P=new Proxy(W,{construct:function(t,a,nt){var w=RC(t,a,nt);pins.set(w,a[0]);return w;}});"
+		+ "seal(W.prototype,'constructor',P);globalThis.WeakRef=P;}"
+		+ "if(typeof FinalizationRegistry==='function'){var FP=FinalizationRegistry.prototype,reg=FP.register;"
+		+ "seal(FP,'register',function(t){var r=RA(reg,this,arguments);pin(this,t);return r;});}"
+		+ "})();";
 
 	/**
 	 * FACTURATION DU TRAVAIL NATIF (JS). Les methodes natives de Array/String (sort, fill, repeat...)
@@ -1515,8 +1527,9 @@ public class PolyglotEntityAI extends EntityAI {
 	}
 
 	/**
-	 * Garde Python : seede random, ET re-route toutes les sources d'entropie OS (os.urandom,
-	 * SystemRandom, random.seed() ou random.Random() sans argument, et uuid4 par transitivite via os.urandom) vers un PRNG
+	 * Garde Python : seede random, ET re-route les sources d'entropie OS (os.urandom, posix.urandom,
+	 * random._urandom, SystemRandom, random.seed(), random.Random() ou _random.Random() sans argument, et
+	 * uuid4 par transitivite via os.urandom) vers un PRNG
 	 * seede, et fige l'horloge. Sans cela un simple {@code import os; os.urandom(1)} contournerait
 	 * silencieusement la seed.
 	 */
@@ -1542,24 +1555,30 @@ public class PolyglotEntityAI extends EntityAI {
 			// Classe capturee : le joueur rebinde le nom global random (from random import random)
 			+ "    Random = random.Random\n"
 			+ "    r = Random(seed)\n"
-			+ "    os.urandom = lambda n: bytes(r.getrandbits(8) for _ in range(n))\n"
+			+ "    def urandom(n):\n        return bytes(r.getrandbits(8) for _ in range(n))\n"
+			// random et os gardent chacun leur reference (random._urandom, posix.urandom) : toutes reroutees
+			+ "    os.urandom = urandom\n"
+			+ "    random._urandom = urandom\n"
+			+ "    if 'posix' in sys.modules:\n        sys.modules['posix'].urandom = urandom\n"
 			+ "    random.SystemRandom = Random\n"
 			+ "    module_seed = random.seed\n"
 			+ "    def seed_guard(a=None, *ar, **kw):\n        return module_seed(seed if a is None else a, *ar, **kw)\n"
 			+ "    random.seed = seed_guard\n"
 			+ "    random.seed(seed)\n"
 			// Instance sans graine (random.Random(), SystemRandom(), r.seed()) : seedee depuis l'OS sans
-			// passer par os.urandom. Flux a part, cree au premier besoin (os.urandom inchange). Trou
-			// restant (_random.Random) : cf CLAUDE.md.
+			// passer par os.urandom. Flux a part, cree au premier besoin (os.urandom inchange).
 			+ "    instances = []\n"
+			+ "    def fresh_seed():\n"
+			+ "        if not instances:\n"
+			+ "            instances.append(Random(seed + 1))\n"
+			+ "        return instances[0].getrandbits(64)\n"
 			+ "    instance_seed = Random.seed\n"
 			+ "    def instance_seed_guard(self, a=None, version=2):\n"
-			+ "        if a is None:\n"
-			+ "            if not instances:\n"
-			+ "                instances.append(Random(seed + 1))\n"
-			+ "            a = instances[0].getrandbits(64)\n"
-			+ "        return instance_seed(self, a, version)\n"
+			+ "        return instance_seed(self, fresh_seed() if a is None else a, version)\n"
 			+ "    Random.seed = instance_seed_guard\n"
+			// La classe C (_random.Random) est immuable : son module publie a sa place random.Random, qui
+			// en herite et se seede comme ci-dessus.
+			+ "    sys.modules[Random.__mro__[1].__module__].Random = Random\n"
 			+ "    time.time = lambda: 0.0\n    time.monotonic = lambda: 0.0\n    time.perf_counter = lambda: 0.0\n"
 			+ "    time.time_ns = lambda: 0\n    time.monotonic_ns = lambda: 0\n    time.perf_counter_ns = lambda: 0\n"
 			// Temps processeur : il depend de la charge du worker, comme l'horloge murale (GraalPy n'a ni

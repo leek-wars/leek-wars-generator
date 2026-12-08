@@ -156,6 +156,42 @@ public class TestPolyglotSecurity extends FightTestBase {
 		}
 	}
 
+	@Test
+	public void pythonEntropyAliasesAreDeterministic() throws Exception {
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			// random et posix gardent leur propre reference a la source OS
+			assertSeedDeterministic(sb, "python", "import random\nrandom._urandom(8).hex()");
+			assertSeedDeterministic(sb, "python", "import posix\nposix.urandom(8).hex()");
+			// Classe C de base, publiee gardee dans son module
+			assertSeedDeterministic(sb, "python", "import _random\n_random.Random().random()");
+			assertSeedDeterministic(sb, "python", "import _random\nr = _random.Random(1)\nr.seed()\nr.random()");
+			// Avec une graine, elle tire comme random.Random
+			Assert.assertEquals(ai(sb, "python", "import random\nrandom.Random(42).random()", 5).runIA(),
+				ai(sb, "python", "import _random\n_random.Random(42).random()", 5).runIA());
+			Assert.assertEquals("Random", ai(sb, "python", "import _random\n_random.Random.__name__", 5).runIA());
+			Assert.assertEquals("True True True", ai(sb, "python", "import random, _random\n"
+				+ "f'{isinstance(random.Random(), _random.Random)} {issubclass(random.Random, _random.Random)} {isinstance(_random.Random(), _random.Random)}'", 5).runIA());
+		}
+	}
+
+	@Test
+	public void jsFinalizationIsDeterministic() throws Exception {
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			// La cible d'une WeakRef vivante n'est jamais ramassee : deref() ne depend pas du GC
+			Assert.assertEquals("7,true", ai(sb, "js",
+				"var w = new WeakRef({v: 7}); var a = []; for (var i = 0; i < 2e5; i++) a.push({i: i}); a = null;"
+				+ "w.deref().v + ',' + (w instanceof WeakRef && WeakRef.prototype.constructor === WeakRef)", 1).runIA());
+			Assert.assertEquals("TypeError", ai(sb, "js", "try { new WeakRef(1); 'ok' } catch (e) { e.name }", 1).runIA());
+			Assert.assertEquals("TypeError", ai(sb, "js", "try { WeakRef({}); 'ok' } catch (e) { e.name }", 1).runIA());
+			// register valide toujours ses arguments ; les rappels ne partent pas
+			Assert.assertEquals("TypeError,ok", ai(sb, "js",
+				"var r = new FinalizationRegistry(function(){}); var e; try { r.register(1, 2) } catch (x) { e = x.name }"
+				+ "r.register({}, 3); e + ',ok'", 1).runIA());
+		}
+	}
+
 	// ---------- Plomberie interne : invisible du joueur ----------
 	// Sauf __lw_real (miroir reecrit par l'hote a chaque appel) et, en JS seulement, __lw_counter
 	// (scelle en lecture seule ; le prelude Python le supprime).

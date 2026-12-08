@@ -57,13 +57,15 @@ entiers LeekScript font **64 bits** quand les opérateurs bitwise de JS travaill
 ## Déterminisme
 
 Un combat doit se rejouer à l'identique depuis sa seed. Le RNG est seedé et gelé, l'horloge
-murale figée, et côté Python `PY_DETERMINISM_GUARD` reroute aussi `os.urandom`,
-`SystemRandom`, `uuid4` et les `random.Random()` créés sans graine. `random.randrange()` est
-donc déterministe et se recommande sans réserve dans la documentation joueur.
+murale figée. Côté Python, `PY_DETERMINISM_GUARD` reroute aussi les sources d'entropie de l'OS
+(`os.urandom` et les références qu'en gardent `random` et `posix`, `SystemRandom`, `uuid4`, les
+`random.Random()` et `_random.Random()` créés sans graine). `random.randrange()` est donc
+déterministe et se recommande sans réserve dans la documentation joueur. Côté JS, la cible d'une
+`WeakRef` ou d'un `FinalizationRegistry` reste vivante tant que la référence l'est : le GC de
+l'isolate partagé passe selon la charge du worker.
 
-Seul trou connu : la classe C de base (`_random.Random()`, `random.Random.__mro__[1]`) se seede
-depuis l'OS. L'option `python.InitializationEntropySource` le fermerait, mais la politique
-`ISOLATED` la refuse.
+Le masque de censure de `say()` est tiré de la graine du combat, sans consommer son RNG : le texte
+d'un message ne décale pas les tirages suivants.
 
 Les préludes ne laissent aucun nom interne au joueur (`__lw_*`, `_lw_*`), sauf `__lw_real` et
 `__lw_counter`. `TestPolyglotSecurity` le vérifie et fige les suites aléatoires d'une seed : un

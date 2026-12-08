@@ -2,6 +2,7 @@ package com.leekwars.generator.state;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -145,7 +146,8 @@ public abstract class Entity {
 	protected Map<Integer, Integer> mCooldown = new TreeMap<Integer, Integer>();
 	private Map<Integer, Integer> cooldownsView = Collections.unmodifiableMap(mCooldown);
 
-	private Set<EntityState> states = new HashSet<EntityState>();
+	// EnumSet : itération dans l'ordre des ordinaux, identique d'un processus à l'autre (getStates v1-3 renvoie cet ordre)
+	private final Set<EntityState> states = EnumSet.noneOf(EntityState.class);
 
 	// Éveil des plantes : ids des entités qui ont déjà réveillé cette plante. Une entité
 	// n'y figure qu'une fois — elle ne réveille la plante qu'à sa PREMIÈRE entrée dans la
