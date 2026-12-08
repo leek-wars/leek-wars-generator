@@ -82,7 +82,6 @@ public class Generator {
 	}
 
 	public Generator() {
-		new File("ai/").mkdir();
 		LeekFunctions.setExtraFunctions(FightFunctions.getFunctions(), "com.leekwars.generator.classes.*");
 		LeekFunctions.setEntryPointFunctions(EntityAI.HOOK_NAMES);
 		LeekConstants.setExtraConstants("com.leekwars.generator.FightConstants");
@@ -104,7 +103,7 @@ public class Generator {
 			long t = System.currentTimeMillis();
 			var result = IACompiler.analyzeWithIncludes(ai);
 			for (var ep : result.perEntrypoint.values()) {
-				if (ep.tooMuchErrors != null) errorManager.exception(ep.tooMuchErrors, -1, farmer, ai);
+				if (ep.tooMuchErrors != null) report(ep.tooMuchErrors, -1, farmer, ai);
 			}
 			long time = System.currentTimeMillis() - t;
 			Log.s(TAG, "Time: " + ((double) time / 1000) + " seconds");
@@ -113,9 +112,9 @@ public class Generator {
 			Log.e(TAG, "AI " + ai + " not analyzed: compiler stack overflow");
 			reportCompilerStackOverflow(e, 0, farmer, ai);
 		} catch (Exception e) {
-			e.printStackTrace(System.out);
+			e.printStackTrace();
 			Log.e(TAG, "AI " + ai + " not analyzed");
-			errorManager.exception(e, 0, farmer, ai);
+			report(e, 0, farmer, ai);
 		}
 		var result = internalErrorResult(StringNode.valueOf(ai != null ? ai.getPath() : ""));
 		return new MultiAnalyzeResult(result, Map.of(ai, result));
@@ -139,20 +138,20 @@ public class Generator {
 			Log.s(TAG, "Time: " + ((double) time / 1000) + " seconds");
 			Log.s(TAG, "Analyze success!");
 			if (result.tooMuchErrors != null) {
-				errorManager.exception(result.tooMuchErrors, -1, farmer, ai);
+				report(result.tooMuchErrors, -1, farmer, ai);
 			}
 			return result;
 		} catch (StackOverflowError e) {
 			Log.e(TAG, "AI " + ai + " not compiled: compiler stack overflow");
 			reportCompilerStackOverflow(e, 0, farmer, ai);
 		} catch (Exception e) {
-			e.printStackTrace(System.out);
+			e.printStackTrace();
 			Log.e(TAG, "AI " + ai + " not compiled");
 			if (e.getMessage() != null) {
 				Log.e(TAG, e.getMessage());
 			}
 			Log.e(TAG, "Compile failed!");
-			errorManager.exception(e, 0, farmer, ai);
+			report(e, 0, farmer, ai);
 		}
 		return internalErrorResult(IntNode.valueOf(ai != null ? ai.getId() : 0));
 	}
@@ -291,7 +290,7 @@ public class Generator {
 	private void loadWeapons() {
 		try {
 			Log.start(TAG, "- Loading weapons... ");
-			ObjectNode weapons = Json.parseObject(Util.readFile("data/weapons.json"));
+			ObjectNode weapons = Json.parseObject(Util.readFile(dataFile("weapons.json")));
 			for (var entry : weapons.properties()) {
 				String id = entry.getKey();
 				ObjectNode weapon = (ObjectNode) entry.getValue();
@@ -314,7 +313,7 @@ public class Generator {
 	private void loadChips() {
 		try {
 			Log.start(TAG, "- Loading chips... ");
-			ObjectNode chips = Json.parseObject(Util.readFile("data/chips.json"));
+			ObjectNode chips = Json.parseObject(Util.readFile(dataFile("chips.json")));
 			for (var entry : chips.properties()) {
 				String id = entry.getKey();
 				ObjectNode chip = (ObjectNode) entry.getValue();
@@ -338,7 +337,7 @@ public class Generator {
 	private void loadSummons() {
 		try {
 			Log.start(TAG, "- Loading bulbs... ");
-			ObjectNode summons = Json.parseObject(Util.readFile("data/summons.json"));
+			ObjectNode summons = Json.parseObject(Util.readFile(dataFile("summons.json")));
 			for (var entry : summons.properties()) {
 				String id = entry.getKey();
 				ObjectNode summon = (ObjectNode) entry.getValue();
@@ -358,7 +357,7 @@ public class Generator {
 	private void loadComponents() {
 		try {
 			Log.start(TAG, "- Loading components... ");
-			ObjectNode components = Json.parseObject(Util.readFile("data/components.json"));
+			ObjectNode components = Json.parseObject(Util.readFile(dataFile("components.json")));
 			for (var entry : components.properties()) {
 				String id = entry.getKey();
 				// Garde-fou : un data/components.json corrompu (ex: enveloppe d'erreur
@@ -417,7 +416,7 @@ public class Generator {
 			return compilerStackOverflowMessage(ai);
 		} catch (Exception e) {
 			System.out.println("Exception " + e.getMessage());
-			e.printStackTrace(System.out);
+			e.printStackTrace();
 			return e.getMessage();
 		}
 	}
@@ -482,6 +481,30 @@ public class Generator {
 				Log.e(TAG, "Signalement impossible de " + e + " : " + failure);
 			}
 		}
+	}
+
+	/** Signale une erreur à l'ErrorManager du serveur ; sans lui (ligne de commande), rien. */
+	private static void report(Throwable e, int fightID, int farmer, AIFile file) {
+		if (errorManager != null) {
+			errorManager.exception(e, fightID, farmer, file);
+		}
+	}
+
+	/**
+	 * Un fichier de données (armes, puces…) : `data/<name>` du dossier courant, sinon celui d'à côté
+	 * du jar, pour un générateur lancé depuis un autre dossier.
+	 */
+	public static File dataFile(String name) {
+		var local = new File("data", name);
+		if (local.exists()) return local;
+		try {
+			var jar = new File(Generator.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+			var besideJar = new File(jar.getParentFile(), "data" + File.separator + name);
+			if (besideJar.exists()) return besideJar;
+		} catch (Exception e) {
+			// Emplacement du jar inconnu : le chemin relatif, dont l'absence se signalera au chargement
+		}
+		return local;
 	}
 
 	public void exception(Throwable e) {

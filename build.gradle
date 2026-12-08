@@ -147,7 +147,6 @@ dependencies {
 	implementation 'tools.jackson.core:jackson-databind'
 	implementation 'tools.jackson.core:jackson-core'
 	implementation 'com.fasterxml.jackson.core:jackson-annotations'
-	implementation 'org.postgresql:postgresql:42.7.5'
 
 	// GraalVM Polyglot (support IA en JavaScript / Python).
 	// 25.1.x = premiere serie ou les artefacts ISOLATE community exposent sandbox.MaxHeapMemory

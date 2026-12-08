@@ -50,6 +50,8 @@ public class Scenario {
 	 * Si match nul, on regarde le poireau qui a le plus de vie (en absolu).
 	 */
 	public boolean drawCheckLife = false;
+	/** La graine vient du scénario (sinon tirée au hasard : le combat ne se rejoue pas à l'identique). */
+	private boolean seedGiven = false;
 
 	public Scenario() {
 		// Between 1 and MAX_VALUE (included)
@@ -61,10 +63,40 @@ public class Scenario {
         Scenario scenario = new Scenario();
 
 		ObjectNode json = Json.parseObject(Util.readFile(file));
+		if (json == null) throw new IllegalArgumentException("not a JSON object");
+		for (var field : new String[] { "farmers", "teams", "entities" }) {
+			if (!json.has(field) || !json.get(field).isArray()) throw new IllegalArgumentException("\"" + field + "\" array missing");
+		}
 
 		if (json.has("random_seed")) {
             scenario.seed = json.get("random_seed").intValue();
+			scenario.seedGiven = true;
         }
+		if (json.has("type")) {
+			scenario.type = json.get("type").intValue();
+		}
+		if (json.has("context")) {
+			scenario.context = json.get("context").intValue();
+		}
+		if (json.has("boss")) {
+			scenario.boss = json.get("boss").intValue();
+		}
+		if (json.has("fight_id")) {
+			scenario.fightID = json.get("fight_id").intValue();
+		}
+		if (json.has("draw_check_life")) {
+			scenario.drawCheckLife = json.get("draw_check_life").booleanValue();
+		}
+		if (json.hasNonNull("map")) {
+			if (!json.get("map").isObject()) throw new IllegalArgumentException("\"map\" must be an object");
+			scenario.map = (ObjectNode) json.get("map");
+			// Obstacles en liste de cases (ancien format des scénarios) : un obstacle d'une case chacun
+			if (scenario.map.get("obstacles") instanceof ArrayNode cells) {
+				var obstacles = Json.createObject();
+				for (var cell : cells) obstacles.put(cell.asString(), true);
+				scenario.map.set("obstacles", obstacles);
+			}
+		}
         if (json.has("max_turns")) {
 			scenario.maxTurns = json.get("max_turns").intValue();
 		}
@@ -167,6 +199,10 @@ public class Scenario {
 		} else {
 			return this.farmers.get(farmer);
 		}
+	}
+
+	public boolean hasSeed() {
+		return seedGiven;
 	}
 
 	public void setDrawCheckLife(boolean drawCheckLife) {
