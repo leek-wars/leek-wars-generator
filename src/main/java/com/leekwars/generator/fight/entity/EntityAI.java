@@ -509,7 +509,9 @@ public class EntityAI extends AI {
 
 	/** RAM de l'entité en unités LeekScript (une par valeur). */
 	protected int ramUnits() {
-		return Math.min(MAX_RAM_POINTS, mInitialEntity.getRAM()) * RAM_UNITS_PER_POINT;
+		int points = Math.min(MAX_RAM_POINTS, mInitialEntity.getRAM());
+		if (testMaxRamPoints > 0) points = Math.min(points, testMaxRamPoints);
+		return points * RAM_UNITS_PER_POINT;
 	}
 
 	/** Le code compilé d'une IA est chargé une fois : les entités qui exécutent la même IA s'en partagent la RAM. */
@@ -604,10 +606,17 @@ public class EntityAI extends AI {
 	// Framework de test : le test que cette IA lance à son tour, à la place de son code de combat
 	private leekscript.testing.TestRun testRun = null;
 	private leekscript.testing.TestResult testResult = null;
+	private int testMaxRamPoints = 0;
 
-	/** Fait de cette IA, compilée depuis un module de test, le lanceur du test `run`. */
-	public void setTest(leekscript.testing.TestRun run) {
+	/**
+	 * Fait de cette IA, compilée depuis un module de test, le lanceur du test `run`, avec au plus
+	 * `maxRamPoints` points de RAM (0 : ceux de l'entité).
+	 */
+	public void setTest(leekscript.testing.TestRun run, int maxRamPoints) {
 		this.testRun = run;
+		this.testMaxRamPoints = maxRamPoints;
+		// Dès maintenant : l'initialisation des statiques et des globales passe sous le plafond
+		applyEntityBudgets();
 	}
 
 	/** Résultat du test lancé par cette IA, null tant que son tour n'est pas venu. */

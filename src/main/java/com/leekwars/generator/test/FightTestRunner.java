@@ -16,6 +16,7 @@ import com.leekwars.generator.util.Json;
 
 import leekscript.compiler.AIFile;
 import leekscript.testing.TestCase;
+import leekscript.testing.TestRecorder;
 import leekscript.testing.TestResult;
 import leekscript.testing.TestRun;
 import leekscript.testing.TestRunner;
@@ -36,35 +37,70 @@ public class FightTestRunner {
 	private static final int MAX_LOG_LINES = 500;
 	private static final int MAX_LOG_LINE_LENGTH = 2000;
 
+	/**
+	 * Bornes d'un lancement, tous tests confondus.
+	 *
+	 * @param timeMs au-delà, les modules et tests restants sont rendus en erreur `time_limit` sans être lancés
+	 * @param maxTests tests lancés au plus ; les suivants sont rendus en erreur `too_many_tests`
+	 * @param maxLogChars caractères de journal gardés au plus ; au-delà, les journaux s'arrêtent
+	 * @param maxRamPoints mémoire de l'IA de chaque test, en points de RAM (0 : celle du testeur)
+	 */
+	public record Limits(long timeMs, int maxTests, int maxLogChars, int maxRamPoints) {
+		public static final Limits NONE = new Limits(Long.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, 0);
+	}
+
+	/** Caractères de journal qu'un lancement peut encore garder. */
+	private static final class LogBudget {
+		int remaining;
+
+		LogBudget(int remaining) {
+			this.remaining = remaining;
+		}
+	}
+
 	/** Journal de l'entité recopié dans une liste bornée, pour le joindre au résultat du test. */
 	private static class CapturingLog extends LeekLog {
 		private final List<String> sink;
+		private final LogBudget budget;
 
-		CapturingLog(FarmerLog farmerLog, com.leekwars.generator.state.Entity entity, List<String> sink) {
+		CapturingLog(FarmerLog farmerLog, com.leekwars.generator.state.Entity entity, List<String> sink, LogBudget budget) {
 			super(farmerLog, entity);
 			this.sink = sink;
+			this.budget = budget;
+		}
+
+		/** Encore de la place : sinon la ligne n'est même pas construite. */
+		private boolean capturing() {
+			return sink.size() < MAX_LOG_LINES && budget.remaining > 0;
 		}
 
 		private void capture(String line) {
-			if (sink.size() < MAX_LOG_LINES) sink.add(line.length() > MAX_LOG_LINE_LENGTH ? line.substring(0, MAX_LOG_LINE_LENGTH) + "…" : line);
+			line = TestRecorder.clip(line, MAX_LOG_LINE_LENGTH);
+			// Une ligne qui ne tient plus clôt le journal du lancement : pas de trou au milieu
+			if (line.length() > budget.remaining) {
+				budget.remaining = 0;
+				return;
+			}
+			budget.remaining -= line.length();
+			sink.add(line);
 		}
 
 		@Override
 		public void addLog(int type, String message) {
-			capture(message);
+			if (capturing()) capture(message);
 			super.addLog(type, message);
 		}
 
 		@Override
 		public void addLog(int type, String message, int color) {
-			capture(message);
+			if (capturing()) capture(message);
 			super.addLog(type, message, color);
 		}
 
 		// Les erreurs système aussi : c'est là qu'une IA qui ne compile pas dit pourquoi
 		@Override
 		public void addSystemLog(int type, String trace, int key, String[] parameters) {
-			capture("#" + key + (parameters == null ? "" : " " + String.join(" ", parameters)) + (trace == null || trace.isEmpty() ? "" : "\n" + trace.strip()));
+			if (capturing()) capture("#" + key + (parameters == null ? "" : " " + String.join(" ", parameters)) + (trace == null || trace.isEmpty() ? "" : "\n" + trace.strip()));
 			super.addSystemLog(type, trace, key, parameters);
 		}
 	}
@@ -84,13 +120,20 @@ public class FightTestRunner {
 	 *        (son combat peut recompiler un module modifié entre-temps) et rendu entre deux : un
 	 *        appelant qui partage le système de fichiers n'attend jamais plus d'un test
 	 * @param keepGoing faux : arrêt entre deux tests, résultats partiels
-	 * @param timeLimitMs au-delà, les tests restants sont rendus en erreur `time_limit` sans être lancés
 	 */
-	public static List<TestResult> run(Generator generator, List<Selection> selections, Resolver resolver, Object lock, BooleanSupplier keepGoing, long timeLimitMs) {
+	public static List<TestResult> run(Generator generator, List<Selection> selections, Resolver resolver, Object lock, BooleanSupplier keepGoing, Limits limits) {
 		long start = System.currentTimeMillis();
+		BooleanSupplier expired = () -> System.currentTimeMillis() - start > limits.timeMs();
 		var results = new ArrayList<TestResult>();
+		var logBudget = new LogBudget(limits.maxLogChars());
+		int launched = 0;
 		for (var selection : selections) {
 			var path = selection.module();
+			// Plus de temps : le module n'est pas compilé
+			if (expired.getAsBoolean()) {
+				results.add(TestResult.error(path, selection.test() != null ? selection.test() : "<module>", 0, "time_limit", null));
+				continue;
+			}
 			try {
 				AIFile module;
 				List<TestCase> table;
@@ -109,14 +152,18 @@ public class FightTestRunner {
 				if (tests.isEmpty()) results.add(TestResult.error(path, selection.test() != null ? selection.test() : "<module>", 0, "no_test", null));
 				for (var test : tests) {
 					if (!keepGoing.getAsBoolean()) return results;
-					if (System.currentTimeMillis() - start > timeLimitMs) {
+					if (expired.getAsBoolean()) {
 						results.add(TestResult.error(path, test.name(), test.line(), "time_limit", null));
+						continue;
+					}
+					if (test.skip() == null && launched++ >= limits.maxTests()) {
+						results.add(TestResult.error(path, test.name(), test.line(), "too_many_tests", null));
 						continue;
 					}
 					var single = new ArrayList<>(hooks);
 					single.add(test);
 					synchronized (lock) {
-						results.add(runTest(generator, module, new TestRun(path, single, test, new ArrayList<>())));
+						results.add(runTest(generator, module, new TestRun(path, single, test, new ArrayList<>()), limits.maxRamPoints(), logBudget));
 					}
 				}
 			} catch (Throwable e) {
@@ -139,7 +186,7 @@ public class FightTestRunner {
 		}
 	}
 
-	private static TestResult runTest(Generator generator, AIFile module, TestRun run) {
+	private static TestResult runTest(Generator generator, AIFile module, TestRun run, int maxRamPoints, LogBudget logBudget) {
 		var test = run.test();
 		if (test.skip() != null) return run.skipped();
 		var fight = new Fight(generator);
@@ -147,7 +194,7 @@ public class FightTestRunner {
 		try {
 			var scenario = test.options().get("scenario") instanceof String path ? TestScenario.read(module, path) : TestScenario.standard();
 			tester = scenario.tester();
-			prepare(fight, scenario, module, run);
+			prepare(fight, scenario, module, run, maxRamPoints, logBudget);
 			fight.startFight(false);
 
 			var result = result(tester);
@@ -159,7 +206,7 @@ public class FightTestRunner {
 		} catch (Throwable e) {
 			// Le combat a planté après le tour du testeur : le résultat du test est déjà là
 			var result = result(tester);
-			return result != null ? result : run.error("sandbox_error " + e);
+			return result != null ? result : run.error("sandbox_error " + e.getClass().getSimpleName());
 		} finally {
 			fight.closePolyglotSandbox();
 		}
@@ -170,6 +217,10 @@ public class FightTestRunner {
 	 * du testeur, la seule équipée.
 	 */
 	public static void prepare(Fight fight, TestScenario scenario, AIFile module, TestRun run) {
+		prepare(fight, scenario, module, run, Limits.NONE.maxRamPoints(), new LogBudget(Limits.NONE.maxLogChars()));
+	}
+
+	private static void prepare(Fight fight, TestScenario scenario, AIFile module, TestRun run, int maxRamPoints, LogBudget logBudget) {
 		final var registers = new HashMap<Integer, String>();
 		fight.getState().setRegisterManager(new RegisterManager() {
 			@Override public String getRegisters(int leek) { return registers.get(leek); }
@@ -185,7 +236,7 @@ public class FightTestRunner {
 				leek.setFight(fight);
 				leek.setBirthTurn(1);
 				// Le journal du testeur est recopié dans le résultat ; les autres n'ont pas d'IA
-				leek.setLogs(leek == tester ? new CapturingLog(farmerLog, leek, run.logs()) : new LeekLog(farmerLog, leek));
+				leek.setLogs(leek == tester ? new CapturingLog(farmerLog, leek, run.logs(), logBudget) : new LeekLog(farmerLog, leek));
 				leek.setAIEquipped(leek == tester);
 			}
 		}
@@ -195,7 +246,7 @@ public class FightTestRunner {
 		tester.setAIFile(module);
 		fight.getState().setCustomMap(scenario.map());
 		fight.getState().seed(scenario.seed());
-		fight.setTest(tester, run);
+		fight.setTest(tester, run, maxRamPoints);
 	}
 
 	private static TestResult result(Leek tester) {

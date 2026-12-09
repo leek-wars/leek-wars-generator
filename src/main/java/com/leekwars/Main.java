@@ -290,7 +290,7 @@ public class Main {
 		// Propriétaire 1 : celui à qui les versions pas encore publiques sont ouvertes par défaut
 		LeekScript.setFileSystem(new NativeFileSystem(root != null ? root : ".", 1));
 		var selections = modules.stream().map(path -> new FightTestRunner.Selection(path, null)).toList();
-		var results = FightTestRunner.run(generator, selections, path -> LeekScript.getFileSystem().getRoot().resolve(path), new Object(), () -> true, Long.MAX_VALUE);
+		var results = FightTestRunner.run(generator, selections, path -> LeekScript.getFileSystem().getRoot().resolve(path), new Object(), () -> true, FightTestRunner.Limits.NONE);
 		var report = FightTestRunner.report(results);
 		System.out.println(report.toString());
 		return report.get("summary").get("ok").booleanValue();

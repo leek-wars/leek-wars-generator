@@ -182,11 +182,18 @@ public class Fight {
 	private Entity testEntity = null;
 	private leekscript.testing.TestRun testRun = null;
 
-	/** À appeler avant {@link #startFight} : `entity`, dont l'IA est un module de test, lancera `run`. */
-	public void setTest(Entity entity, leekscript.testing.TestRun run) {
+	/**
+	 * À appeler avant {@link #startFight} : `entity`, dont l'IA est un module de test, lancera `run`,
+	 * avec au plus `maxRamPoints` points de RAM (0 : ceux de l'entité).
+	 */
+	public void setTest(Entity entity, leekscript.testing.TestRun run, int maxRamPoints) {
 		this.testEntity = entity;
 		this.testRun = run;
+		this.testMaxRamPoints = maxRamPoints;
 	}
+
+	// Mémoire de l'IA du test, en points de RAM (0 : celle de l'entité, qui borne aussi ses puces)
+	private int testMaxRamPoints = 0;
 
 	public void startFight(boolean drawCheckLife) throws Exception {
 
@@ -198,7 +205,7 @@ public class Fight {
 			// Le module de test d'un combat de test se compile en mode test, comme pour lire sa table
 			var ai = EntityAI.build(this.generator, (AIFile) entity.getAIFile(), entity, entity == testEntity);
 			entity.setAI(ai);
-			if (entity == testEntity) ((EntityAI) ai).setTest(testRun);
+			if (entity == testEntity) ((EntityAI) ai).setTest(testRun, testMaxRamPoints);
 			((EntityAI) ai).setFight(this);
 			((EntityAI) ai).init();
 			((EntityAI) ai).getRandom().seed(aiSeed(state.getSeed(), entity.getFId()));

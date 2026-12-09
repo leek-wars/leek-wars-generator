@@ -56,8 +56,31 @@ public class TestFightTestRunner {
 
 	private Map<String, TestResult> run(String module) {
 		var results = FightTestRunner.run(new Generator(), List.of(new FightTestRunner.Selection(module, null)),
-			path -> LeekScript.getFileSystem().getRoot().resolve(path), new Object(), () -> true, Long.MAX_VALUE);
+			path -> LeekScript.getFileSystem().getRoot().resolve(path), new Object(), () -> true, FightTestRunner.Limits.NONE);
 		return results.stream().collect(Collectors.toMap(TestResult::name, r -> r));
+	}
+
+	@Test
+	public void ramOfTheTestIsCappedByTheCaller() throws Exception {
+		// 3 millions d'entiers : au-delà d'un point de RAM (2 millions d'unités), loin des 50 du testeur
+		write("ram.test.leek", "// @version:5\n@test function fill() { var a = []\nfor (var i = 0; i < 3000000; ++i) a.push(i)\nassert(true) }");
+		var all = run("ram.test.leek");
+		var uncapped = all.get("fill");
+		assertTrue(all.toString(), uncapped != null);
+		assertEquals(uncapped.toString(), TestResult.Status.PASSED, uncapped.status());
+		var capped = FightTestRunner.run(new Generator(), List.of(new FightTestRunner.Selection("ram.test.leek", null)),
+			path -> LeekScript.getFileSystem().getRoot().resolve(path), new Object(), () -> true, new FightTestRunner.Limits(Long.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE, 1)).get(0);
+		assertEquals(capped.toString(), TestResult.Status.ERROR, capped.status());
+		assertTrue(capped.error(), capped.error().startsWith(Error.OUT_OF_MEMORY.name()));
+	}
+
+	@Test
+	public void testsBeyondTheTimeLimitAreNotCompiled() throws Exception {
+		write("a.test.leek", "// @version:5\n@test function t() { assert(true) }");
+		var results = FightTestRunner.run(new Generator(), List.of(new FightTestRunner.Selection("a.test.leek", null)),
+			path -> { throw new AssertionError("compilé malgré la limite"); }, new Object(), () -> true, new FightTestRunner.Limits(-1, Integer.MAX_VALUE, Integer.MAX_VALUE, 0));
+		assertEquals(1, results.size());
+		assertEquals("time_limit", results.get(0).error());
 	}
 
 	@Test
