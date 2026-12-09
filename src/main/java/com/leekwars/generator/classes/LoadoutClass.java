@@ -154,12 +154,8 @@ public class LoadoutClass {
 			this.available = available;
 		}
 
-		private boolean free(int template) {
-			return taken.getOrDefault(template, 0) < available.getOrDefault(template, 0);
-		}
-
 		boolean take(int template) {
-			if (!free(template)) {
+			if (taken.getOrDefault(template, 0) >= available.getOrDefault(template, 0)) {
 				missing.add(itemName(template));
 				return false;
 			}
@@ -168,19 +164,14 @@ public class LoadoutClass {
 		}
 
 		/**
-		 * Armes oubliées : des candidates par ordre de préférence, le poireau n'en porte qu'une et
-		 * n'en prend pas d'exemplaire ici. Celles qui ne sont pas libres sont retirées, et ne
-		 * manquent que si aucune ne l'est : une candidate libre mieux ou moins bien classée suffit.
+		 * Une arme oubliée n'est qu'une candidate, gardée si l'éleveur la possède. Portée par un
+		 * autre poireau, elle reste candidate : applyLoadout la saute (réservée) et ne prévient
+		 * que si aucune n'est libre, comme pour un ensemble enregistré.
 		 */
-		ArrayNode candidates(List<JsonNode> ids) {
-			var kept = Json.createArray();
-			var unavailable = new ArrayList<String>();
-			for (var id : ids) {
-				if (free(id.asInt())) kept.add(id);
-				else unavailable.add(itemName(id.asInt()));
-			}
-			if (kept.isEmpty()) missing.addAll(unavailable);
-			return kept;
+		boolean owned(int template, Map<Integer, Integer> worn) {
+			if (available.getOrDefault(template, 0) + worn.getOrDefault(template, 0) > 0) return true;
+			missing.add(itemName(template));
+			return false;
 		}
 
 		boolean takeComponent(int template) {
@@ -243,17 +234,18 @@ public class LoadoutClass {
 		// Une arme oubliée n'est qu'une candidate (une seule portée par poireau, unique pour l'éleveur) :
 		// placée parmi les armes, elle rejoint les candidates, comme à l'enregistrement d'un ensemble.
 		var weapons = Json.createArray();
-		var candidates = new ArrayList<JsonNode>();
+		var forgotten = Json.createArray();
 		for (var id : loadout.get("weapons")) {
 			int weapon = id.asInt();
 			if (Weapons.getWeapon(weapon).isForgotten()) {
-				candidates.add(id);
+				if (copies.owned(weapon, worn)) forgotten.add(id);
 			} else if (copies.take(weapon)) {
 				weapons.add(id);
 			}
 		}
-		for (var id : loadout.get("forgotten_weapons")) candidates.add(id);
-		var forgotten = copies.candidates(candidates);
+		for (var id : loadout.get("forgotten_weapons")) {
+			if (copies.owned(id.asInt(), worn)) forgotten.add(id);
+		}
 		var chips = Json.createArray();
 		for (var id : loadout.get("chips")) {
 			if (copies.take(id.asInt())) chips.add(id);

@@ -176,24 +176,15 @@ public class TestLoadoutObject extends FightTestBase {
 	}
 
 	@Test
-	public void noFreeForgottenCandidateWarns() throws Exception {
+	public void noFreeForgottenCandidateWarnsLikeASavedLoadout() throws Exception {
 		own(Map.of(116, 1, 37, 2));
 		String code = "function beforeFight() { setLoadout({weapons: ['pistol'], forgotten_weapons: [116], stats: {strength: 1}}) }";
 		run(code, code);
 		Assert.assertEquals(List.of(37), weapons(a2));
-		Assert.assertTrue(systemLogs().contains(FarmerLog.LOADOUT_ITEMS_UNAVAILABLE));
+		Assert.assertTrue(systemLogs().contains(FarmerLog.LOADOUT_FORGOTTEN_ALREADY_EQUIPPED));
+		Assert.assertFalse(systemLogs().contains(FarmerLog.LOADOUT_ITEMS_UNAVAILABLE));
 	}
 
-	/** Codes des messages système du combat ([entité, type, erreur, code, paramètres]). */
-	private List<Integer> systemLogs() {
-		var keys = new ArrayList<Integer>();
-		for (var action : farmerLog.toJSON().values()) {
-			for (var log : action) {
-				if (log.size() >= 4 && log.get(3).isInt()) keys.add(log.get(3).asInt());
-			}
-		}
-		return keys;
-	}
 
 	@Test
 	public void anUnownedForgottenWeaponIsRefused() throws Exception {

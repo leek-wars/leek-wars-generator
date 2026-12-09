@@ -206,6 +206,17 @@ public abstract class FightTestBase {
 		return result;
 	}
 
+	/** Codes des messages système du combat ([entité, type, erreur, code, paramètres]). */
+	protected List<Integer> systemLogs() {
+		var keys = new ArrayList<Integer>();
+		for (var action : farmerLog.toJSON().values()) {
+			for (var log : action) {
+				if (log.size() >= 4 && log.get(3).isInt()) keys.add(log.get(3).asInt());
+			}
+		}
+		return keys;
+	}
+
 	/**
 	 * IA qui plante un Piment sur une case libre voisine, une fois pour le combat, et lui
 	 * confie `awakening` comme corps de fonction d'Éveil. `globals` est posé au premier
