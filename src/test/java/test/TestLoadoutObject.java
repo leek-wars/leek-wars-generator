@@ -10,6 +10,7 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import com.leekwars.generator.Generator;
+import com.leekwars.generator.leek.FarmerLog;
 import com.leekwars.generator.leek.Leek;
 import com.leekwars.generator.state.ComponentInstance;
 import com.leekwars.generator.state.Entity;
@@ -160,6 +161,26 @@ public class TestLoadoutObject extends FightTestBase {
 		Assert.assertEquals(1, ids.stream().filter(id -> id == 116 || id == 117).count());
 		Assert.assertTrue(ids.contains(37));
 		Assert.assertEquals(ids.size(), ids.stream().distinct().count());
+	}
+
+	@Test
+	public void aTakenForgottenCandidateWarnsOnlyWhenNoneIsFree() throws Exception {
+		// a1 porte le seul 116 : pour a2, 117 suffit, que 116 soit classé avant ou après.
+		own(Map.of(116, 1, 117, 1, 37, 2));
+		run("function beforeFight() { setLoadout({weapons: ['pistol'], forgotten_weapons: [116], stats: {strength: 1}}) }",
+			"function beforeFight() { setLoadout({weapons: ['pistol'], forgotten_weapons: [116, 117], stats: {strength: 1}}) }");
+		Assert.assertTrue(weapons(a1).contains(116));
+		Assert.assertTrue(weapons(a2).contains(117));
+		Assert.assertFalse(farmerLog.toJSON().toString().contains(String.valueOf(FarmerLog.LOADOUT_ITEMS_UNAVAILABLE)));
+	}
+
+	@Test
+	public void noFreeForgottenCandidateWarns() throws Exception {
+		own(Map.of(116, 1, 37, 2));
+		String code = "function beforeFight() { setLoadout({weapons: ['pistol'], forgotten_weapons: [116], stats: {strength: 1}}) }";
+		run(code, code);
+		Assert.assertEquals(List.of(37), weapons(a2));
+		Assert.assertTrue(farmerLog.toJSON().toString().contains(String.valueOf(FarmerLog.LOADOUT_ITEMS_UNAVAILABLE)));
 	}
 
 	@Test

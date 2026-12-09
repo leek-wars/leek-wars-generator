@@ -154,17 +154,33 @@ public class LoadoutClass {
 			this.available = available;
 		}
 
-		/** Un exemplaire encore libre ; pour une arme oubliée, une candidate qui n'en prend pas (le poireau n'en porte qu'une). */
-		boolean candidate(int template) {
-			if (taken.getOrDefault(template, 0) < available.getOrDefault(template, 0)) return true;
-			missing.add(itemName(template));
-			return false;
+		private boolean free(int template) {
+			return taken.getOrDefault(template, 0) < available.getOrDefault(template, 0);
 		}
 
 		boolean take(int template) {
-			if (!candidate(template)) return false;
+			if (!free(template)) {
+				missing.add(itemName(template));
+				return false;
+			}
 			taken.merge(template, 1, Integer::sum);
 			return true;
+		}
+
+		/**
+		 * Armes oubliées : des candidates par ordre de préférence, le poireau n'en porte qu'une et
+		 * n'en prend pas d'exemplaire ici. Celles qui ne sont pas libres sont retirées, et ne
+		 * manquent que si aucune ne l'est : une candidate libre mieux ou moins bien classée suffit.
+		 */
+		ArrayNode candidates(List<JsonNode> ids) {
+			var kept = Json.createArray();
+			var unavailable = new ArrayList<String>();
+			for (var id : ids) {
+				if (free(id.asInt())) kept.add(id);
+				else unavailable.add(itemName(id.asInt()));
+			}
+			if (kept.isEmpty()) missing.addAll(unavailable);
+			return kept;
 		}
 
 		boolean takeComponent(int template) {
@@ -227,18 +243,17 @@ public class LoadoutClass {
 		// Une arme oubliée n'est qu'une candidate (une seule portée par poireau, unique pour l'éleveur) :
 		// placée parmi les armes, elle rejoint les candidates, comme à l'enregistrement d'un ensemble.
 		var weapons = Json.createArray();
-		var forgotten = Json.createArray();
+		var candidates = new ArrayList<JsonNode>();
 		for (var id : loadout.get("weapons")) {
 			int weapon = id.asInt();
 			if (Weapons.getWeapon(weapon).isForgotten()) {
-				if (copies.candidate(weapon)) forgotten.add(id);
+				candidates.add(id);
 			} else if (copies.take(weapon)) {
 				weapons.add(id);
 			}
 		}
-		for (var id : loadout.get("forgotten_weapons")) {
-			if (copies.candidate(id.asInt())) forgotten.add(id);
-		}
+		for (var id : loadout.get("forgotten_weapons")) candidates.add(id);
+		var forgotten = copies.candidates(candidates);
 		var chips = Json.createArray();
 		for (var id : loadout.get("chips")) {
 			if (copies.take(id.asInt())) chips.add(id);
