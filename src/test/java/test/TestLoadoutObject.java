@@ -165,13 +165,14 @@ public class TestLoadoutObject extends FightTestBase {
 
 	@Test
 	public void aTakenForgottenCandidateWarnsOnlyWhenNoneIsFree() throws Exception {
-		// a1 porte le seul 116 : pour a2, 117 suffit, que 116 soit classé avant ou après.
+		// a1 porte le seul 116 : a2, qui le préfère, se rabat sur 117 sans avertissement.
 		own(Map.of(116, 1, 117, 1, 37, 2));
 		run("function beforeFight() { setLoadout({weapons: ['pistol'], forgotten_weapons: [116], stats: {strength: 1}}) }",
 			"function beforeFight() { setLoadout({weapons: ['pistol'], forgotten_weapons: [116, 117], stats: {strength: 1}}) }");
 		Assert.assertTrue(weapons(a1).contains(116));
 		Assert.assertTrue(weapons(a2).contains(117));
-		Assert.assertFalse(farmerLog.toJSON().toString().contains(String.valueOf(FarmerLog.LOADOUT_ITEMS_UNAVAILABLE)));
+		Assert.assertFalse(systemLogs().contains(FarmerLog.LOADOUT_ITEMS_UNAVAILABLE));
+		Assert.assertFalse(systemLogs().contains(FarmerLog.LOADOUT_FORGOTTEN_ALREADY_EQUIPPED));
 	}
 
 	@Test
@@ -180,7 +181,18 @@ public class TestLoadoutObject extends FightTestBase {
 		String code = "function beforeFight() { setLoadout({weapons: ['pistol'], forgotten_weapons: [116], stats: {strength: 1}}) }";
 		run(code, code);
 		Assert.assertEquals(List.of(37), weapons(a2));
-		Assert.assertTrue(farmerLog.toJSON().toString().contains(String.valueOf(FarmerLog.LOADOUT_ITEMS_UNAVAILABLE)));
+		Assert.assertTrue(systemLogs().contains(FarmerLog.LOADOUT_ITEMS_UNAVAILABLE));
+	}
+
+	/** Codes des messages système du combat ([entité, type, erreur, code, paramètres]). */
+	private List<Integer> systemLogs() {
+		var keys = new ArrayList<Integer>();
+		for (var action : farmerLog.toJSON().values()) {
+			for (var log : action) {
+				if (log.size() >= 4 && log.get(3).isInt()) keys.add(log.get(3).asInt());
+			}
+		}
+		return keys;
 	}
 
 	@Test
