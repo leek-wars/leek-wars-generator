@@ -725,6 +725,11 @@ def _lw_build(G, NAMES):
         def usedRAM(self): return F.getUsedRAM()
         @property
         def maxRAM(self): return F.getMaxRAM()
+        # Place prise et place totale du journal de debug de l'eleveur, en caracteres.
+        @property
+        def usedDebug(self): return F.getUsedDebug()
+        @property
+        def maxDebug(self): return F.getMaxDebug()
         @property
         def date(self): return F.getDate()
         @property

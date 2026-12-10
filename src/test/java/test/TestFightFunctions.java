@@ -657,6 +657,27 @@ public class TestFightFunctions {
 		Assert.assertEquals(2, warnings);
 	}
 
+	/** getUsedDebug() compte le journal de l'éleveur, partagé par ses entités ; getMaxDebug() sa limite. */
+	@Test
+	public void debugBudgetSharedByFarmerTest() throws Exception {
+		var logs = new FarmerLog(mFight, 0);
+		var first = (EntityAI) LeekScript.compileSnippet("debug('abc')", "com.leekwars.generator.fight.entity.EntityAI", new Options(true));
+		first.setEntity(mLeek1);
+		mLeek1.setAI(first);
+		first.setLogs(new LeekLog(logs, mLeek1));
+		first.setFight(mFight);
+		first.runIA();
+		var second = (EntityAI) LeekScript.compileSnippet("return [getUsedDebug(), getMaxDebug()]", "com.leekwars.generator.fight.entity.EntityAI", new Options(true));
+		second.setEntity(mLeek2);
+		mLeek2.setAI(second);
+		second.setLogs(new LeekLog(logs, mLeek2));
+		second.setFight(mFight);
+		Assert.assertEquals("[23, " + FarmerLog.MAX_LENGTH + "]", second.string(second.runIA()));
+		// Journal plein : l'utilisé atteint le maximum
+		logs.addSize(FarmerLog.MAX_LENGTH);
+		Assert.assertEquals("[500000, 500000]", second.string(second.runIA()));
+	}
+
 	/**
 	 * la case d'arrivée occupée par une entité est retirée du chemin,
 	 * sauf si elle figure dans les cases à ignorer.

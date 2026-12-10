@@ -68,6 +68,17 @@ public class LeekLog extends AILog {
 		return farmerLogs.isFull();
 	}
 
+	// Le budget du journal est celui de l'éleveur, partagé par ses poireaux et invocations
+	@Override
+	public int getUsedSize() {
+		return farmerLogs.getUsedSize();
+	}
+
+	@Override
+	public int getMaxSize() {
+		return FarmerLog.MAX_LENGTH;
+	}
+
 	@Override
 	public void setStream(Stream stream) {
 

@@ -13,7 +13,7 @@ import leekscript.runner.LeekRunException;
 
 public class FarmerLog {
 
-	private final static int MAX_LENGTH = 500000;
+	public final static int MAX_LENGTH = 500000;
 	private final static int MAX_SYSTEM_LOGS_AFTER_LIMIT = 10;
 
 	private final ObjectNode mObject;
@@ -251,6 +251,10 @@ public class FarmerLog {
 
 	public int size() {
 		return mNb;
+	}
+
+	public int getUsedSize() {
+		return mSize;
 	}
 
 	public ObjectNode toJSON() {

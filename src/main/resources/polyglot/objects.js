@@ -596,6 +596,9 @@
 		get instructionsCount() { return F.getInstructionsCount(); },
 		get usedRAM() { return F.getUsedRAM(); },
 		get maxRAM() { return F.getMaxRAM(); },
+		// Place prise et place totale du journal de debug de l'éleveur, en caractères.
+		get usedDebug() { return F.getUsedDebug(); },
+		get maxDebug() { return F.getMaxDebug(); },
 		get date() { return F.getDate(); },
 		get time() { return F.getTime(); },
 		get timestamp() { return F.getTimestamp(); },
