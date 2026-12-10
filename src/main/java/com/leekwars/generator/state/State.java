@@ -21,6 +21,7 @@ import com.leekwars.generator.action.ActionChestOpened;
 import com.leekwars.generator.action.ActionEndTurn;
 import com.leekwars.generator.action.ActionEntityDie;
 import com.leekwars.generator.action.ActionEntityTurn;
+import com.leekwars.generator.action.ActionFlagCaptured;
 import com.leekwars.generator.action.ActionInvocation;
 import com.leekwars.generator.action.ActionMove;
 import com.leekwars.generator.action.ActionNewTurn;
@@ -39,6 +40,7 @@ import com.leekwars.generator.chips.Chips;
 import com.leekwars.generator.effect.Effect;
 import com.leekwars.generator.effect.EffectParameters;
 import com.leekwars.generator.entity.Bulb;
+import com.leekwars.generator.entity.Flag;
 import com.leekwars.generator.items.Item;
 import com.leekwars.generator.items.Items;
 import com.leekwars.generator.leek.Leek;
@@ -75,6 +77,8 @@ public class State {
 	public static final int FULL_TYPE_CHEST_HUNT_AUTO = 23;
 	public static final int FULL_TYPE_COLOSSUS_GARDEN = 24;
 	public static final int FULL_TYPE_COLOSSUS_AUTO = 25;
+	public static final int FULL_TYPE_CAPTURE_FLAG_GARDEN = 26;
+	public static final int FULL_TYPE_CAPTURE_FLAG_AUTO = 27;
 
 	// Fight contexts
 	public final static int CONTEXT_TEST = 0;
@@ -92,6 +96,12 @@ public class State {
 	public final static int TYPE_WAR = 5;
 	public final static int TYPE_CHEST_HUNT = 6;
 	public final static int TYPE_COLOSSUS = 7;
+	public final static int TYPE_CAPTURE_FLAG = 8;
+
+	// Capture du drapeau : rayon de la zone de chaque équipe (distance de cases, 13 cases) et
+	// nombre de tours avant qu'un poireau mort revienne dans la sienne
+	public final static int FLAG_ZONE_RADIUS = 2;
+	public final static int FLAG_RESPAWN_TURNS = 3;
 
 	// Summon limit
 	public final static int SUMMON_LIMIT = 8;
@@ -151,6 +161,13 @@ public class State {
 	private int lastTurn = 0;
 	private int maxTurns = MAX_TURNS;
 	private int colossusMultiplier = 0;
+	// Capture du drapeau : un drapeau par équipe (hors des équipes), la zone de chaque équipe,
+	// l'équipe qui a capturé (-1 tant que personne) et le tour de la mort de chaque poireau à
+	// faire revenir
+	private final List<Entity> flags = new ArrayList<>();
+	private final List<List<Cell>> flagZones = new ArrayList<>();
+	private int flagCapturedBy = -1;
+	private final java.util.Map<Entity, Integer> deathTurns = new java.util.LinkedHashMap<>();
 	private Date date;
 	private Map map;
 	private final Actions actions;
@@ -647,6 +664,16 @@ public class State {
 
 		int obstacle_count = getRandom().getInt(30, 80);
 
+		// Capture du drapeau : un drapeau par équipe, posé avec la carte (Map.generateMap)
+		if (type == TYPE_CAPTURE_FLAG) {
+			for (int t = 0; t < 2; t++) {
+				Entity flag = new Flag(t);
+				flag.setState(this, getNextEntityId());
+				putEntity(flag.getFId(), flag);
+				flags.add(flag);
+			}
+		}
+
 		this.map = Map.generateMap(this, context, 18, 18, obstacle_count, teams, custom_map);
 
 		// Initialize positions and game order
@@ -735,6 +762,10 @@ public class State {
 			var pseudonym = anonymous && e.getType() == Entity.TYPE_LEEK ? Pseudonyms.leekName(this, e) : null;
 			actions.addEntity(e, false, pseudonym);
 		}
+		// Les drapeaux, hors des équipes, après les entités qui jouent
+		for (Entity flag : flags) {
+			actions.addEntity(flag, false, null);
+		}
 		actions.addMap(map);
 		actions.log(new ActionStartFight(teams.get(0).size(), teams.get(1).size()));
 
@@ -814,6 +845,11 @@ public class State {
 			Effect.createEffect(this, Effect.TYPE_RAW_BUFF_POWER, -1, 1, amount, 0, false, killer, killer, null, 0, true, 0, 1, 0, Effect.MODIFIER_IRREDUCTIBLE);
 		}
 
+		// Capture du drapeau : un poireau mort reviendra dans sa zone
+		if (this.type == State.TYPE_CAPTURE_FLAG && entity.getType() == Entity.TYPE_LEEK && !entity.isSummon()) {
+			deathTurns.put(entity, order.getTurn());
+		}
+
 		// Coffre ouvert
 		if (entity.getType() == Entity.TYPE_CHEST && entity.getResurrected() == 0) {
 
@@ -849,10 +885,96 @@ public class State {
 		return false;
 	}
 
+	// ----------------- Capture du drapeau -----------------
+
+	public List<Entity> getFlags() {
+		return flags;
+	}
+
+	/** Cases de la zone de l'équipe `team`, la plus proche du centre d'abord (vide hors Capture du drapeau). */
+	public List<Cell> getFlagZone(int team) {
+		return team >= 0 && team < flagZones.size() ? flagZones.get(team) : java.util.Collections.emptyList();
+	}
+
+	/** Équipe qui a capturé le drapeau adverse, -1 tant que personne. */
+	public int getFlagCapturedBy() {
+		return flagCapturedBy;
+	}
+
+	/**
+	 * Pose les zones et les drapeaux sur une carte en construction, avant les poireaux (rien hors
+	 * Capture du drapeau). Zones symétriques par rapport au centre de la carte : celle de l'équipe 0
+	 * au milieu de la bande de gauche, où partent ses poireaux, celle de l'équipe 1 à droite. Leurs
+	 * obstacles sont retirés, chaque drapeau part du centre de la sienne.
+	 */
+	public void placeFlags(Map map) {
+		if (flags.isEmpty()) return;
+		flagZones.clear();
+		Cell left = map.getCell((map.getHeight() / 2) * (map.getWidth() * 2 - 1) + 2);
+		Cell right = map.getCell(map.getNbCell() - 1 - left.getId());
+		Cell[] centers = { left, right };
+		for (int t = 0; t < 2; t++) {
+			List<Cell> zone = map.getCellsInZone(centers[t], FLAG_ZONE_RADIUS);
+			for (Cell cell : zone) map.clearObstacle(cell);
+			flagZones.add(zone);
+			map.setEntity(flags.get(t), centers[t]);
+		}
+	}
+
+	/** Un drapeau vient de s'arrêter sur une case : dans la zone de l'autre équipe, elle a gagné. */
+	private void checkFlagCapture(Entity entity) {
+		if (flagCapturedBy >= 0 || entity.getType() != Entity.TYPE_FLAG) return;
+		Cell cell = entity.getCell();
+		for (int t = 0; t < flagZones.size(); t++) {
+			if (t != entity.getTeam() && flagZones.get(t).contains(cell)) {
+				flagCapturedBy = t;
+				actions.log(new ActionFlagCaptured(entity, t));
+				return;
+			}
+		}
+	}
+
+	/**
+	 * Début d'un tour : chaque poireau mort depuis FLAG_RESPAWN_TURNS tours revient sur la case
+	 * libre de sa zone la plus proche du centre, avec la moitié de sa vie max (inchangée). Ses
+	 * invocations sont perdues. Zone pleine : il réessaie au tour suivant.
+	 */
+	private void respawnDeadLeeks() {
+		int turn = order.getTurn();
+		var it = deathTurns.entrySet().iterator();
+		while (it.hasNext()) {
+			var entry = it.next();
+			Entity leek = entry.getKey();
+			// Ressuscité entre-temps par une puce
+			if (!leek.isDead()) {
+				it.remove();
+				continue;
+			}
+			if (turn < entry.getValue() + FLAG_RESPAWN_TURNS) continue;
+			Cell cell = null;
+			for (Cell c : getFlagZone(leek.getTeam())) {
+				if (c.available(map)) {
+					cell = c;
+					break;
+				}
+			}
+			if (cell == null) continue;
+			it.remove();
+			order.addEntity(startingIndex(leek), leek);
+			leek.resurrect(leek, 1.0, true);
+			leek.setLife(Math.max(1, leek.getTotalLife() / 2));
+			revive(leek, leek, cell);
+		}
+	}
+
 	/*
 	 * Determines if the fight is over : only one team is alive
 	 */
 	public boolean isFinished() {
+
+		// Capture du drapeau : la capture finit le combat, sinon il dure tant que deux équipes
+		// ont un poireau en vie (une équipe entièrement morte au même instant a perdu)
+		if (type == TYPE_CAPTURE_FLAG && flagCapturedBy >= 0) return true;
 
 		if (type == TYPE_CHEST_HUNT) {
 			// Chest hunt: finished when all chests are dead, or when no player is left to
@@ -890,6 +1012,8 @@ public class State {
 	public void checkPlantTriggers(Entity entity, Cell from, Cell to) {
 
 		if (entity == null || to == null || entity.isDead()) return;
+		// Un drapeau poussé ne réveille aucune plante : il ne fait que passer
+		if (entity.getType() == Entity.TYPE_FLAG) return;
 		// Non-réentrance : les 4 puces de plante ne déplacent personne, aucun réveil ne
 		// peut donc en déclencher un autre. La garde rend la boucle impossible plutôt
 		// que simplement improbable.
@@ -1078,6 +1202,9 @@ public class State {
 					// Battle Royale powers
 					if (type == State.TYPE_BATTLE_ROYALE) {
 						giveBRPower();
+					}
+					if (type == State.TYPE_CAPTURE_FLAG) {
+						respawnDeadLeeks();
 					}
 					// Colossus: increase multiplier by 1 every 5 turns (replaces previous effect)
 					if (type == State.TYPE_COLOSSUS && teams.size() > 1 && order.getTurn() % 5 == 1) {
@@ -1344,6 +1471,7 @@ public class State {
 			entity.onMoved(caster);
 
 			checkPlantTriggersAlong(entity, start, entity.getCell());
+			checkFlagCapture(entity);
 		}
 	}
 
@@ -1371,6 +1499,7 @@ public class State {
 		// peut donc atterrir dans la zone d'une autre et la réveiller.
 		checkPlantTriggers(caster, start, caster.getCell());
 		checkPlantTriggers(target, end, target.getCell());
+		checkFlagCapture(target);
 	}
 
 	public int summonEntity(Entity caster, Cell target, Chip template) {
@@ -1592,6 +1721,11 @@ public class State {
 		int afterSummoner = order.getEntityTurnOrder(entity.getSummoner());
 		order.addEntity(afterSummoner > 0 ? afterSummoner : startingIndex(entity), entity);
 		entity.resurrect(owner, critical ? Effect.CRITICAL_FACTOR : 1.0, fullLife);
+		revive(owner, entity, cell);
+	}
+
+	/** Entité qui vient de ressusciter (vie et ordre de jeu déjà rendus) : sur sa case, dans le rapport, avec ses états. */
+	private void revive(Entity owner, Entity entity, Cell cell) {
 
 		// On met la cellule
 		this.map.setEntity(entity, cell);
@@ -1705,11 +1839,11 @@ public class State {
 	}
 
 	public static int getFightContext(int type) {
-		if (type == TYPE_SOLO_GARDEN || type == TYPE_TEAM_GARDEN || type == TYPE_FARMER_GARDEN || type == FULL_TYPE_WAR_GARDEN || type == FULL_TYPE_CHEST_HUNT_GARDEN || type == FULL_TYPE_COLOSSUS_GARDEN) {
+		if (type == TYPE_SOLO_GARDEN || type == TYPE_TEAM_GARDEN || type == TYPE_FARMER_GARDEN || type == FULL_TYPE_WAR_GARDEN || type == FULL_TYPE_CHEST_HUNT_GARDEN || type == FULL_TYPE_COLOSSUS_GARDEN || type == FULL_TYPE_CAPTURE_FLAG_GARDEN) {
 			return CONTEXT_GARDEN;
 		} else if (type == TYPE_SOLO_TEST || type == TYPE_TEAM_TEST || type == TYPE_FARMER_TEST) {
 			return CONTEXT_TEST;
-		} else if (type == TYPE_TEAM_TOURNAMENT || type == TYPE_SOLO_TOURNAMENT || type == TYPE_FARMER_TOURNAMENT || type == FULL_TYPE_WAR_AUTO || type == FULL_TYPE_CHEST_HUNT_AUTO || type == FULL_TYPE_COLOSSUS_AUTO) {
+		} else if (type == TYPE_TEAM_TOURNAMENT || type == TYPE_SOLO_TOURNAMENT || type == TYPE_FARMER_TOURNAMENT || type == FULL_TYPE_WAR_AUTO || type == FULL_TYPE_CHEST_HUNT_AUTO || type == FULL_TYPE_COLOSSUS_AUTO || type == FULL_TYPE_CAPTURE_FLAG_AUTO) {
 			return CONTEXT_TOURNAMENT;
 		} else if (type == FULL_TYPE_BATTLE_ROYALE) {
 			return CONTEXT_BATTLE_ROYALE;
@@ -1730,6 +1864,8 @@ public class State {
 			return State.TYPE_CHEST_HUNT;
 		} else if (type == FULL_TYPE_COLOSSUS_GARDEN || type == FULL_TYPE_COLOSSUS_AUTO) {
 			return State.TYPE_COLOSSUS;
+		} else if (type == FULL_TYPE_CAPTURE_FLAG_GARDEN || type == FULL_TYPE_CAPTURE_FLAG_AUTO) {
+			return State.TYPE_CAPTURE_FLAG;
 		}
 		return State.TYPE_TEAM;
 	}

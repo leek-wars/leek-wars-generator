@@ -25,6 +25,7 @@ public enum FightConstants implements ILeekConstant {
 	ENTITY_CHEST(4, Type.INT),
 	ENTITY_MOB(5, Type.INT),
 	ENTITY_PLANT(6, Type.INT),
+	ENTITY_FLAG(7, Type.INT),
 
 	// Bulb types
 	BULB_PUNY(1, Type.INT),
@@ -454,6 +455,7 @@ public enum FightConstants implements ILeekConstant {
 	FIGHT_TYPE_WAR(Fight.TYPE_WAR, Type.INT),
 	FIGHT_TYPE_CHEST_HUNT(Fight.TYPE_CHEST_HUNT, Type.INT),
 	FIGHT_TYPE_COLOSSUS(Fight.TYPE_COLOSSUS, Type.INT),
+	FIGHT_TYPE_CAPTURE_FLAG(Fight.TYPE_CAPTURE_FLAG, Type.INT),
 
 	FIGHT_CONTEXT_TEST(Fight.CONTEXT_TEST, Type.INT),
 	FIGHT_CONTEXT_GARDEN(Fight.CONTEXT_GARDEN, Type.INT),

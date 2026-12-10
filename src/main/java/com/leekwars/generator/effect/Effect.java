@@ -214,6 +214,11 @@ public abstract class Effect {
 		if (factory == null) {
 			return 0;
 		}
+		// Un drapeau (Capture du drapeau) est invincible et n'a pas de caractéristiques : seule
+		// la permutation le touche
+		if (target.getType() == Entity.TYPE_FLAG && !com.leekwars.generator.entity.Flag.accepts(id)) {
+			return 0;
+		}
 		// Defensive try/catch matches the previous reflection-based code: a buggy
 		// Effect constructor must not propagate out of createEffect into the action loop.
 		Effect effect;

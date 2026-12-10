@@ -485,6 +485,11 @@ public class FightFunctions {
 		method("getAlliedTurret", "Fight", 15, true, Type.INT_OR_NULL, new Type[0]);
 		method("getAllEffects", "Fight", 200, true, Type.ARRAY_INT, new Type[0]);
 		method("getEnemyTurret", "Fight", 15, true, Type.INT_OR_NULL, new Type[0]);
+		// Capture du drapeau (LeekScript 5)
+		method("getAlliedFlag", "Fight", 15, true, Type.INT_OR_NULL, new Type[0]).setMinVersion(5);
+		method("getEnemyFlag", "Fight", 15, true, Type.INT_OR_NULL, new Type[0]).setMinVersion(5);
+		method("getAlliedFlagZone", "Fight", 30, true, Type.ARRAY_INT, new Type[0]).setMinVersion(5);
+		method("getEnemyFlagZone", "Fight", 30, true, Type.ARRAY_INT, new Type[0]).setMinVersion(5);
 		method("getDeadEnemies", "Fight", 100, true, Type.ARRAY_INT, new Type[0]);
 		method("getDeadEnemiesCount", "Fight", 25, true, Type.INT, new Type[0]);
 		method("getEnemies", "Fight", 100, true, Type.ARRAY_INT, new Type[0]);

@@ -81,6 +81,7 @@ public class Map {
 
 			// Obstacles
 			map.placeObstacles(obstacles);
+			state.placeFlags(map);
 
 			// Set entities positions
 			for (int t = 0; t < teams.size(); ++t) {
@@ -138,6 +139,7 @@ public class Map {
 				map.state = state;
 
 				if (chess >= 0) ChessMap.place(map, chess, state, obstacles_count / 3);
+				else if (state.getType() == State.TYPE_CAPTURE_FLAG) map.placeMirroredObstacles(state, obstacles_count);
 				else for (int i = 0; i < obstacles_count; i++) {
 					Cell c = map.getCell(state.getRandom().getInt(0, map.getNbCell()));
 					if (c != null && c.available(map)) {
@@ -158,6 +160,7 @@ public class Map {
 						c.setObstacle(type, size);
 					}
 				}
+				state.placeFlags(map);
 				ArrayList<Entity> leeks = new ArrayList<Entity>();
 
 				// Set entities positions
@@ -207,6 +210,9 @@ public class Map {
 						}
 					}
 				}
+
+				// Les drapeaux aussi doivent être joignables
+				leeks.addAll(state.getFlags());
 
 				// Les tourelles viennent peut-être de déblayer des obstacles : on ne
 				// numérote les composantes qu'une fois la carte définitive.
@@ -693,6 +699,42 @@ public class Map {
 			}
 		}
 		return cells;
+	}
+
+	/**
+	 * Capture du drapeau : obstacles d'une case posés par paires symétriques par rapport au centre,
+	 * pour que les deux camps se valent.
+	 */
+	void placeMirroredObstacles(State state, int count) {
+		for (int i = 0; i < count / 2; i++) {
+			Cell c = getCell(state.getRandom().getInt(0, nb_cells - 1));
+			Cell mirror = c == null ? null : getCell(nb_cells - 1 - c.getId());
+			int type = state.getRandom().getInt(0, 2);
+			if (c == null || mirror == null || c == mirror || !c.available(this) || !mirror.available(this)) continue;
+			c.setObstacle(type, 1);
+			mirror.setObstacle(type, 1);
+		}
+	}
+
+	/**
+	 * Cases à `radius` cases au plus de `center` (distance de cases, comme la zone d'une plante),
+	 * la plus proche du centre d'abord, puis par id.
+	 */
+	public List<Cell> getCellsInZone(Cell center, int radius) {
+		List<Cell> zone = new ArrayList<>();
+		for (int x = center.x - radius; x <= center.x + radius; ++x) {
+			for (int y = center.y - radius; y <= center.y + radius; ++y) {
+				Cell c = getCell(x, y);
+				if (c != null && Pathfinding.getCaseDistance(c, center) <= radius) zone.add(c);
+			}
+		}
+		zone.sort(java.util.Comparator.comparingInt((Cell c) -> Pathfinding.getCaseDistance(c, center)).thenComparingInt(Cell::getId));
+		return zone;
+	}
+
+	/** Retire l'obstacle qui couvre `cell`, en entier s'il fait 2x2. */
+	public void clearObstacle(Cell cell) {
+		removeObstacle(obstacleAnchor(cell));
 	}
 
 	/** Case d'ancrage de l'obstacle qui couvre `cell` (elle-même hors d'un 2x2). */

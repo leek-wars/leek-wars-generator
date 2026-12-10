@@ -198,6 +198,40 @@ public class FightClass {
 		return null;
 	}
 
+	// Capture du drapeau : le drapeau d'une équipe et sa zone, celle où l'équipe doit amener le
+	// drapeau adverse. Hors de ce mode : null et tableau vide.
+
+	public static Long getAlliedFlag(EntityAI ai) {
+		return flag(ai, true);
+	}
+
+	public static Long getEnemyFlag(EntityAI ai) {
+		return flag(ai, false);
+	}
+
+	private static Long flag(EntityAI ai, boolean allied) {
+		for (var flag : ai.getState().getFlags()) {
+			if ((flag.getTeam() == ai.getEntity().getTeam()) == allied) return (long) flag.getFId();
+		}
+		return null;
+	}
+
+	public static ArrayLeekValue getAlliedFlagZone(EntityAI ai) throws LeekRunException {
+		return flagZone(ai, ai.getEntity().getTeam());
+	}
+
+	public static ArrayLeekValue getEnemyFlagZone(EntityAI ai) throws LeekRunException {
+		return flagZone(ai, 1 - ai.getEntity().getTeam());
+	}
+
+	private static ArrayLeekValue flagZone(EntityAI ai, int team) throws LeekRunException {
+		var result = new ArrayLeekValue(ai);
+		for (var cell : ai.getState().getFlagZone(team)) {
+			result.push(ai, (long) cell.getId());
+		}
+		return result;
+	}
+
 	public static Long getEnemyTurret(EntityAI ai) {
 		if (ai.getState().getType() == Fight.TYPE_TEAM) {
 			for (var e : ai.getState().getEnemiesEntities(ai.getEntity().getTeam(), true)) {

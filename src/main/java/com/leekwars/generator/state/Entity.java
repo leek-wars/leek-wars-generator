@@ -55,6 +55,9 @@ public abstract class Entity {
 	// v2.50 — les plantes (Maïs, Piment, Prototaxite) sont des invocations, mais pas des bulbes :
 	// enracinées, elles ne jouent pas leur tour. Type à part pour que l'IA les distingue.
 	public static final int TYPE_PLANT = 5;
+	// Capture du drapeau : invincible, ne joue jamais, hors des équipes. Ne bouge que poussé,
+	// attiré, repoussé ou permuté par les autres.
+	public static final int TYPE_FLAG = 6;
 
 	// Stats constants
 	public final static int STAT_LIFE = 0;

@@ -1,0 +1,42 @@
+package com.leekwars.generator.entity;
+
+import com.leekwars.generator.attack.DamageType;
+import com.leekwars.generator.effect.Effect;
+import com.leekwars.generator.items.Item;
+import com.leekwars.generator.state.Entity;
+
+/**
+ * Drapeau d'une équipe, en Capture du drapeau. Il n'appartient à aucune équipe du combat (pas
+ * d'IA, pas de tour, absent de getEnemies() et cie) : son équipe, getTeam(), n'est que celle
+ * qui le possède. Invincible, il ignore tout effet sauf la permutation ; poussées, attractions
+ * et repoussées ne passent pas par un effet, elles le déplacent directement.
+ */
+public class Flag extends Entity {
+
+	public Flag(int team) {
+		// Id négatif propre à chaque drapeau : celui d'un poireau est positif, et deux entités
+		// à l'id 0 se marchent dessus dans les tables indexées par id
+		setId(-1000 - team);
+		setName("flag");
+		setLevel(1);
+		setTotalLife(1);
+		setLife(1);
+		setFarmer(-1);
+		setTeam(team);
+	}
+
+	@Override
+	public int getType() {
+		return Entity.TYPE_FLAG;
+	}
+
+	@Override
+	public void removeLife(int pv, int erosion, Entity attacker, DamageType type, Effect effect, Item item) {
+		// Invincible
+	}
+
+	/** Les seuls effets qu'un drapeau subit. */
+	public static boolean accepts(int effect) {
+		return effect == Effect.TYPE_PERMUTATION;
+	}
+}

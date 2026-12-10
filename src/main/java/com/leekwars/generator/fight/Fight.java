@@ -60,6 +60,7 @@ public class Fight {
 	public final static int TYPE_WAR = State.TYPE_WAR;
 	public final static int TYPE_CHEST_HUNT = State.TYPE_CHEST_HUNT;
 	public final static int TYPE_COLOSSUS = State.TYPE_COLOSSUS;
+	public final static int TYPE_CAPTURE_FLAG = State.TYPE_CAPTURE_FLAG;
 	public final static int SUMMON_LIMIT = State.SUMMON_LIMIT;
 
 	// Fight-specific constants
@@ -202,13 +203,16 @@ public class Fight {
 		for (var entity : state.getEntities().values()) {
 
 			// Build AI after the fight is ready (static init)
-			// Le module de test d'un combat de test se compile en mode test, comme pour lire sa table
-			var ai = EntityAI.build(this.generator, (AIFile) entity.getAIFile(), entity, entity == testEntity);
-			entity.setAI(ai);
-			if (entity == testEntity) ((EntityAI) ai).setTest(testRun, testMaxRamPoints);
-			((EntityAI) ai).setFight(this);
-			((EntityAI) ai).init();
-			((EntityAI) ai).getRandom().seed(aiSeed(state.getSeed(), entity.getFId()));
+			// Le module de test d'un combat de test se compile en mode test, comme pour lire sa table.
+			// Un drapeau (Capture du drapeau) ne joue jamais : ni IA, ni journal.
+			if (entity.getType() != Entity.TYPE_FLAG) {
+				var ai = EntityAI.build(this.generator, (AIFile) entity.getAIFile(), entity, entity == testEntity);
+				entity.setAI(ai);
+				if (entity == testEntity) ((EntityAI) ai).setTest(testRun, testMaxRamPoints);
+				((EntityAI) ai).setFight(this);
+				((EntityAI) ai).init();
+				((EntityAI) ai).getRandom().seed(aiSeed(state.getSeed(), entity.getFId()));
+			}
 
 			// Check all entities characteristics
 			state.statistics.init(entity);
@@ -285,6 +289,24 @@ public class Fight {
 			if (!state.hasAliveChestTeam()) {
 				mWinteam = -2; // Special: all alive players win
 			}
+			return;
+		}
+
+		if (state.getType() == State.TYPE_CAPTURE_FLAG) {
+			// Capture du drapeau : l'équipe qui a capturé, sinon la seule encore en vie ; au
+			// bout des tours, match nul, sans départage à la vie
+			if (state.getFlagCapturedBy() >= 0) {
+				mWinteam = state.getFlagCapturedBy();
+				return;
+			}
+			int alive = 0, last = -1;
+			for (int t = 0; t < state.getTeams().size(); ++t) {
+				if (!state.getTeams().get(t).isDead()) {
+					alive++;
+					last = t;
+				}
+			}
+			mWinteam = alive == 1 ? last : -1;
 			return;
 		}
 
