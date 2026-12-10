@@ -119,6 +119,9 @@ public class EntityInfo {
 	public int hat;
 	public boolean metal;
 	public int face;
+	/** Couleur du sang (0 vert) et des plaques (0 gris) : purement visuelles. */
+	public int blood;
+	public int metal_color;
 	public Class<?> customClass;
 	public int orientation;
 
@@ -296,6 +299,8 @@ public class EntityInfo {
 		entity.setHat(hat);
 		entity.setMetal(metal);
 		entity.setFace(face);
+		entity.setBlood(blood);
+		entity.setMetalColor(metal_color);
 		entity.setInitialCell(cell);
 
 		for (Object w : weapons) {

@@ -119,6 +119,8 @@ public abstract class Entity {
 	protected int mHat;
 	protected boolean mMetal;
 	protected int mFace;
+	protected int mBlood;
+	protected int mMetalColor;
 	protected String mFarmerName = "";
 	protected String mFarmerCountry;
 	protected String mTeamName = "";
@@ -1507,6 +1509,22 @@ public abstract class Entity {
 
 	public void setFace(int face) {
 		mFace = face;
+	}
+
+	public int getBlood() {
+		return mBlood;
+	}
+
+	public void setBlood(int blood) {
+		mBlood = blood;
+	}
+
+	public int getMetalColor() {
+		return mMetalColor;
+	}
+
+	public void setMetalColor(int metalColor) {
+		mMetalColor = metalColor;
 	}
 
 	public List<Entity> getSummons(boolean get_dead) {

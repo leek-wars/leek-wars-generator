@@ -98,6 +98,9 @@ public class Actions {
 		object.put("hat", (entity.getHat() > 0) ? entity.getHat() : null);
 		object.put("metal", entity.getMetal());
 		object.put("face", entity.getFace());
+		// Sang et plaques de couleur : absents = vert et gris, pour ne pas grossir chaque combat
+		if (entity.getBlood() != 0) object.put("blood", entity.getBlood());
+		if (entity.getMetalColor() != 0) object.put("metal_color", entity.getMetalColor());
 
 		object.put("life", entity.getLife());
 		object.put("strength", entity.getStat(Entity.STAT_STRENGTH));
