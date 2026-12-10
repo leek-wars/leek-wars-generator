@@ -161,6 +161,20 @@ public class TestCaptureFlag extends FightTestBase {
 				Assert.assertTrue(state.useChip(caster, target, glove) > 0);
 				Assert.assertEquals(target, flag.getCell());
 				assertCaptured(team);
+				// Le combat s'arrête net : plus rien ne passe, même avec les PT et les PM restants
+				readyToCast(caster, glove);
+				Assert.assertTrue(state.useChip(caster, flag.getCell(), glove) <= 0);
+				Assert.assertEquals(target, flag.getCell());
+				caster.setMP(3);
+				Cell next = null;
+				for (int[] e : DIRECTIONS) {
+					Cell c = map.getCell(caster.getCell().getX() + e[0], caster.getCell().getY() + e[1]);
+					if (c != null && c.available(map)) { next = c; break; }
+				}
+				Assert.assertNotNull(next);
+				Cell before = caster.getCell();
+				Assert.assertEquals(0, state.moveEntity(caster, java.util.List.of(next)));
+				Assert.assertEquals(before, caster.getCell());
 				return;
 			}
 		}

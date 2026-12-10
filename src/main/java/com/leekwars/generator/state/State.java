@@ -589,9 +589,11 @@ public class State {
 	 * L'entité a-t-elle le droit d'agir ? C'est celle dont c'est le tour, ou la plante en
 	 * train de se réveiller — qui joue précisément hors de son tour. Une plante morte
 	 * pendant son propre réveil (renvoi de dégâts) n'agit plus : l'ordre de jeu l'a
-	 * retirée, mais `awakeningPlant` la désigne encore.
+	 * retirée, mais `awakeningPlant` la désigne encore. En Capture du drapeau, plus personne
+	 * n'agit une fois le drapeau capturé : le combat s'arrête là, au milieu du tour.
 	 */
 	private boolean canAct(Entity entity) {
+		if (flagCaptured()) return false;
 		if (order.current() == entity) return true;
 		return awakeningPlant == entity && !entity.isDead();
 	}
@@ -922,6 +924,11 @@ public class State {
 			flagZones.add(zone);
 			map.setEntity(flags.get(t), centers[t]);
 		}
+	}
+
+	/** Capture du drapeau : un drapeau a été capturé, le combat est joué. */
+	private boolean flagCaptured() {
+		return flagCapturedBy >= 0;
 	}
 
 	/** Un drapeau vient de s'arrêter sur une case : dans la zone de l'autre équipe, elle a gagné. */
@@ -1381,6 +1388,8 @@ public class State {
 	}
 
 	public int moveEntity(Entity entity, List<Cell> path) {
+
+		if (flagCaptured()) return 0; // Drapeau capturé : le combat est fini
 
 		if (entity.hasState(EntityState.STATIC)) return 0; // Static entity cannot move.
 		if (entity.hasState(EntityState.ROOTED)) return 0; // Rooted entity cannot move.
