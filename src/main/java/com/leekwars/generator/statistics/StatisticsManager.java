@@ -84,6 +84,8 @@ public interface StatisticsManager {
 	public void setWeapon(Entity entity, Weapon w);
 	public void chest();
 	public void chestKilled(Entity killer, Entity entity, Map<Integer, Integer> resources);
+	/** Capture du drapeau : `flag` capturé, envoyé dans la zone par `capturer` (peut être null). */
+	public default void flagCaptured(Entity flag, Entity capturer) {}
 	public Map<Integer, Map<Integer, Integer>> getLeekResources();
 	public long getChests();
 	public long getChestsKills();

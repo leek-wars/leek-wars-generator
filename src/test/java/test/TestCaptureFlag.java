@@ -3,6 +3,7 @@ package test;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
+import tools.jackson.databind.JsonNode;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -102,12 +103,15 @@ public class TestCaptureFlag extends FightTestBase {
 		if (entity.getCell() != cell) map.moveEntity(entity, cell);
 	}
 
-	private void assertCaptured(int team) {
+	private void assertCaptured(int team, Entity capturer) {
 		Assert.assertEquals(team, state.getFlagCapturedBy());
 		Assert.assertTrue(state.isFinished());
 		fight.computeWinner(true);
 		Assert.assertEquals(team, fight.getWinner());
-		Assert.assertEquals(1, actionsOfType(Action.FLAG_CAPTURED).size());
+		List<JsonNode> captures = actionsOfType(Action.FLAG_CAPTURED);
+		Assert.assertEquals(1, captures.size());
+		// [19, drapeau, équipe + 1, poireau qui a fait la capture]
+		Assert.assertEquals(capturer.getFId(), captures.get(0).get(3).asInt());
 	}
 
 	@Test
@@ -160,7 +164,7 @@ public class TestCaptureFlag extends FightTestBase {
 				put(caster, cells[4]);
 				Assert.assertTrue(state.useChip(caster, target, glove) > 0);
 				Assert.assertEquals(target, flag.getCell());
-				assertCaptured(team);
+				assertCaptured(team, caster);
 				// Le combat s'arrête net : plus rien ne passe, même avec les PT et les PM restants
 				readyToCast(caster, glove);
 				Assert.assertTrue(state.useChip(caster, flag.getCell(), glove) <= 0);
@@ -200,7 +204,7 @@ public class TestCaptureFlag extends FightTestBase {
 				put(caster, cells[0]);
 				Assert.assertTrue(state.useChip(caster, target, grapple) > 0);
 				Assert.assertEquals(target, flag.getCell());
-				assertCaptured(team);
+				assertCaptured(team, caster);
 				return;
 			}
 		}
@@ -226,7 +230,7 @@ public class TestCaptureFlag extends FightTestBase {
 				Assert.assertTrue(state.useChip(caster, cells[3], inversion) > 0);
 				Assert.assertEquals(zoneCell, flag.getCell());
 				Assert.assertEquals(cells[3], caster.getCell());
-				assertCaptured(team);
+				assertCaptured(team, caster);
 				return;
 			}
 		}

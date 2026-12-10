@@ -932,13 +932,14 @@ public class State {
 	}
 
 	/** Un drapeau vient de s'arrêter sur une case : dans la zone de l'autre équipe, elle a gagné. */
-	private void checkFlagCapture(Entity entity) {
+	private void checkFlagCapture(Entity entity, Entity capturer) {
 		if (flagCapturedBy >= 0 || entity.getType() != Entity.TYPE_FLAG) return;
 		Cell cell = entity.getCell();
 		for (int t = 0; t < flagZones.size(); t++) {
 			if (t != entity.getTeam() && flagZones.get(t).contains(cell)) {
 				flagCapturedBy = t;
-				actions.log(new ActionFlagCaptured(entity, t));
+				actions.log(new ActionFlagCaptured(entity, t, capturer));
+				statistics.flagCaptured(entity, capturer);
 				return;
 			}
 		}
@@ -1483,7 +1484,7 @@ public class State {
 			entity.onMoved(caster);
 
 			checkPlantTriggersAlong(entity, start, entity.getCell());
-			checkFlagCapture(entity);
+			checkFlagCapture(entity, caster);
 		}
 	}
 
@@ -1511,7 +1512,7 @@ public class State {
 		// peut donc atterrir dans la zone d'une autre et la réveiller.
 		checkPlantTriggers(caster, start, caster.getCell());
 		checkPlantTriggers(target, end, target.getCell());
-		checkFlagCapture(target);
+		checkFlagCapture(target, caster);
 	}
 
 	public int summonEntity(Entity caster, Cell target, Chip template) {
