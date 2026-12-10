@@ -42,8 +42,12 @@ public class Flag extends Entity {
 		// Invincible
 	}
 
-	/** Les seuls effets qu'un drapeau subit. */
-	public static boolean accepts(int effect) {
-		return effect == Effect.TYPE_PERMUTATION;
+	/**
+	 * Les seuls effets qu'un drapeau subit : la permutation, et l'état Dense (Neutronium), qui
+	 * l'empêche d'être échangé. Tout autre effet, dont un autre état, est sans prise sur lui.
+	 */
+	public static boolean accepts(int effect, double value) {
+		return effect == Effect.TYPE_PERMUTATION
+			|| (effect == Effect.TYPE_ADD_STATE && (int) value == EntityState.DENSE.ordinal());
 	}
 }

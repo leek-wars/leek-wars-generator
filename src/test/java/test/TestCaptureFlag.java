@@ -10,6 +10,7 @@ import org.junit.Test;
 import com.leekwars.generator.FightConstants;
 import com.leekwars.generator.action.Action;
 import com.leekwars.generator.attack.DamageType;
+import com.leekwars.generator.attack.EntityState;
 import com.leekwars.generator.chips.Chip;
 import com.leekwars.generator.chips.Chips;
 import com.leekwars.generator.effect.Effect;
@@ -235,6 +236,38 @@ public class TestCaptureFlag extends FightTestBase {
 			}
 		}
 		Assert.fail("Aucune ligne d'inversion depuis la zone");
+	}
+
+	/**
+	 * Le Neutronium rend le drapeau Dense : l'Inversion ne l'échange plus. Les autres états
+	 * restent sans prise sur lui. Lanceur à 6 cases : la zone du Neutronium ne l'atteint pas, sa
+	 * propre densité ne fausse donc pas le test.
+	 */
+	@Test
+	public void neutroniumMakesFlagDense() throws Exception {
+		start();
+		Entity caster = state.getOrder().current();
+		Entity flag = flagOf(1 - caster.getTeam());
+		Chip neutronium = chip(FightConstants.CHIP_NEUTRONIUM);
+		Chip inversion = chip(FightConstants.CHIP_INVERSION);
+		Cell origin = flag.getCell();
+		for (int[] d : DIRECTIONS) {
+			Cell[] cells = line(origin, d, 0, 6, caster, flag);
+			if (cells == null) continue;
+			put(caster, cells[6]);
+			readyToCast(caster, neutronium);
+			Assert.assertTrue(state.useChip(caster, origin, neutronium) > 0);
+			Assert.assertTrue(flag.hasState(EntityState.DENSE));
+			Assert.assertFalse(caster.hasState(EntityState.DENSE));
+			readyToCast(caster, inversion);
+			Assert.assertTrue(state.useChip(caster, origin, inversion) <= 0);
+			Assert.assertEquals(origin, flag.getCell());
+			// Un autre état ne prend pas
+			Effect.createEffect(state, Effect.TYPE_ADD_STATE, 1, 1, EntityState.ROOTED.ordinal(), 0, false, flag, caster, null, 0, false, 0, 1, 0, 0);
+			Assert.assertFalse(flag.hasState(EntityState.ROOTED));
+			return;
+		}
+		Assert.fail("Aucune ligne de 6 cases depuis le drapeau");
 	}
 
 	/** Poussé à travers la zone sans s'y arrêter : pas de capture. */
