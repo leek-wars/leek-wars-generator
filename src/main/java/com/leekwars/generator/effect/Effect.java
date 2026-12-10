@@ -79,6 +79,7 @@ public abstract class Effect {
 	public final static int TYPE_DAMAGE_TO_RESISTANCE = 63;
 	public final static int TYPE_SUPERINFECTION = 64;
 	public final static int TYPE_RAW_SHACKLE_STRENGTH = 65;
+	public final static int TYPE_DAMAGE_TO_VITALITY = 66;
 
 	// Target filters constants
 	public final static int TARGET_ENEMIES = 1; // Enemies
@@ -175,6 +176,7 @@ public abstract class Effect {
 		null, // 63
 		(Supplier<Effect>) EffectSuperinfection::new, // 64
 		(Supplier<Effect>) EffectRawShackleStrength::new, // 65
+		null, // 66
 	};
 
 	// Effect characteristics

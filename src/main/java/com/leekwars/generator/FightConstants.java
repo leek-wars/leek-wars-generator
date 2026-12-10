@@ -138,6 +138,7 @@ public enum FightConstants implements ILeekConstant {
 	EFFECT_DAMAGE_TO_RESISTANCE(Effect.TYPE_DAMAGE_TO_RESISTANCE, Type.INT),
 	EFFECT_SUPERINFECTION(Effect.TYPE_SUPERINFECTION, Type.INT),
 	EFFECT_RAW_SHACKLE_STRENGTH(Effect.TYPE_RAW_SHACKLE_STRENGTH, Type.INT),
+	EFFECT_DAMAGE_TO_VITALITY(Effect.TYPE_DAMAGE_TO_VITALITY, Type.INT),
 
 	// États
 	STATE_UNHEALABLE(EntityState.UNHEALABLE.ordinal(), Type.INT),
@@ -204,6 +205,7 @@ public enum FightConstants implements ILeekConstant {
 	WEAPON_SUN_SPEAR(440, Type.INT),
 	WEAPON_GLOWING_SABER(609, Type.INT),
 	WEAPON_FIREWORK(626, Type.INT),
+	WEAPON_LEEK_SABER(651, Type.INT),
 	WEAPON_PLUTONIUM_BAZOOKA(506, Type.INT),
 
 	// Messages
@@ -239,6 +241,7 @@ public enum FightConstants implements ILeekConstant {
 	AREA_FIRST_INLINE(13, Type.INT),
 	AREA_ENEMIES(14, Type.INT),
 	AREA_ALLIES(15, Type.INT),
+	AREA_PERPENDICULAR_LINE(16, Type.INT),
 
 	// Mode de lancé
 	LAUNCH_TYPE_LINE(Attack.LAUNCH_TYPE_LINE, Type.INT),

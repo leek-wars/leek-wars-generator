@@ -26,6 +26,7 @@ public abstract class Area {
 	public final static int TYPE_FIRST_IN_LINE = 13;
 	public final static int TYPE_ENEMIES = 14;
 	public final static int TYPE_ALLIES = 15;
+	public final static int TYPE_PERPENDICULAR_LINE = 16;
 
 	protected int mId;
 	protected Attack mAttack;
@@ -75,6 +76,8 @@ public abstract class Area {
 			return new AreaAllies(attack);
 		else if (type == Area.TYPE_ENEMIES)
 			return new AreaEnemies(attack);
+		else if (type == Area.TYPE_PERPENDICULAR_LINE)
+			return new AreaPerpendicularLine(attack);
 		return null;
 	}
 }

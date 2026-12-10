@@ -1447,5 +1447,51 @@
 		"forgotten": false,
 		"item": 626,
 		"max_uses": 3
+	},
+	"45": {
+		"id": 45,
+		"name": "leek_saber",
+		"level": 249,
+		"min_range": 1,
+		"max_range": 1,
+		"launch_type": 7,
+		"effects": [
+			{
+				"id": 1,
+				"value1": 110,
+				"value2": 20,
+				"turns": 0,
+				"targets": 31,
+				"modifiers": 0,
+				"type": 1
+			},
+			{
+				"id": 59,
+				"value1": 13,
+				"value2": 0,
+				"turns": 1,
+				"targets": 31,
+				"modifiers": 0,
+				"type": 0
+			}
+		],
+		"cost": 12,
+		"area": 16,
+		"los": true,
+		"template": 45,
+		"passive_effects": [
+			{
+				"id": 66,
+				"value1": 10,
+				"value2": 0,
+				"turns": 0,
+				"targets": 31,
+				"modifiers": 0,
+				"type": 0
+			}
+		],
+		"forgotten": true,
+		"item": 651,
+		"max_uses": 1
 	}
 }

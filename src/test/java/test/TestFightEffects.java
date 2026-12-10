@@ -546,6 +546,102 @@ public class TestFightEffects extends FightTestBase {
 	}
 
 	@Test
+	public void perpendicularLineCrossesTheAxisOfTheBlow() throws Exception {
+		initFightOnly();
+		var map = fight.getState().getMap();
+		var area = com.leekwars.generator.area.Area.getArea(Weapons.getWeapon("leek_saber").getAttack(),
+			(byte) com.leekwars.generator.area.Area.TYPE_PERPENDICULAR_LINE);
+		// Une case au centre de la carte, ses voisines toutes praticables
+		Cell target = null;
+		for (Cell c : map.getCells()) {
+			int x = c.getX(), y = c.getY();
+			if (!c.isWalkable()) continue;
+			boolean ok = true;
+			for (int[] d : new int[][] { {1, 0}, {-1, 0}, {0, 1}, {0, -1} }) {
+				Cell n = map.getCell(x + d[0], y + d[1]);
+				if (n == null || !n.isWalkable()) ok = false;
+			}
+			if (ok) { target = c; break; }
+		}
+		Assert.assertNotNull(target);
+		int x = target.getX(), y = target.getY();
+
+		// Coup selon X : la garde couvre (x, y ± 1)
+		var cells = area.getArea(map, map.getCell(x - 1, y), target, null);
+		Assert.assertEquals(java.util.Set.of(target, map.getCell(x, y - 1), map.getCell(x, y + 1)), new java.util.HashSet<>(cells));
+		// Coup selon Y : (x ± 1, y)
+		cells = area.getArea(map, map.getCell(x, y + 1), target, null);
+		Assert.assertEquals(java.util.Set.of(target, map.getCell(x - 1, y), map.getCell(x + 1, y)), new java.util.HashSet<>(cells));
+		// Sur soi : la seule case visée
+		Assert.assertEquals(java.util.List.of(target), area.getArea(map, target, target, null));
+	}
+
+	@Test
+	public void leekSaberAmputatesTheTargetAndBothSides() throws Exception {
+		Leek leek3 = defaultLeek(3, "L3");
+		Leek leek4 = defaultLeek(4, "L4");
+		fight.getState().addEntity(1, leek3);
+		fight.getState().addEntity(1, leek4);
+		initFightOnly();
+		var state = fight.getState();
+		var map = state.getMap();
+		var caster = state.getOrder().current();
+		var others = new java.util.ArrayList<Entity>(java.util.List.of(leek1, leek2, leek3, leek4));
+		others.remove(caster);
+		var saber = Weapons.getWeapon("leek_saber");
+		caster.addWeapon(saber);
+		caster.setWeapon(saber);
+		caster.setTP(saber.getCost());
+		caster.refillTP();
+
+		// Lanceur en (x - 1, y), cible en (x, y), les deux autres de part et d'autre :
+		// la garde touche tout le monde, alliés compris
+		Cell center = null;
+		for (Cell c : map.getCells()) {
+			int x = c.getX(), y = c.getY();
+			Cell[] around = { c, map.getCell(x - 1, y), map.getCell(x, y - 1), map.getCell(x, y + 1) };
+			boolean ok = true;
+			for (Cell n : around) if (n == null || !n.available(map)) ok = false;
+			if (ok) { center = c; break; }
+		}
+		Assert.assertNotNull(center);
+		int x = center.getX(), y = center.getY();
+		state.teleportEntity(caster, map.getCell(x - 1, y), caster, 0);
+		state.teleportEntity(others.get(0), center, others.get(0), 0);
+		state.teleportEntity(others.get(1), map.getCell(x, y - 1), others.get(1), 0);
+		state.teleportEntity(others.get(2), map.getCell(x, y + 1), others.get(2), 0);
+		int[] life = new int[3];
+		for (int i = 0; i < 3; i++) life[i] = others.get(i).getLife();
+
+		int result = state.useWeapon(caster, center);
+		Assert.assertTrue("Le coup part : " + result, result > 0);
+		for (int i = 0; i < 3; i++) {
+			Entity e = others.get(i);
+			Assert.assertTrue(e.getName() + " amputé", e.hasState(EntityState.AMPUTATED));
+			Assert.assertTrue(e.getName() + " blessé", e.getLife() < life[i]);
+		}
+		Assert.assertTrue("Le centre prend plus que les côtés",
+			life[0] - others.get(0).getLife() > life[1] - others.get(1).getLife());
+		Assert.assertFalse("Pas le lanceur", caster.hasState(EntityState.AMPUTATED));
+	}
+
+	@Test
+	public void leekSaberTurnsDamageTakenIntoMaxLifeWithoutHealing() throws Exception {
+		initFightOnly();
+		leek1.addWeapon(Weapons.getWeapon("leek_saber"));
+		int total = leek1.getTotalLife();
+		int life = leek1.getLife();
+		leek1.onDirectDamage(1000);
+		Assert.assertEquals("10 % des dégâts en vie max", total + 100, leek1.getTotalLife());
+		Assert.assertEquals("Sans soin", life, leek1.getLife());
+
+		// Le porteur seulement
+		int total2 = leek2.getTotalLife();
+		leek2.onDirectDamage(1000);
+		Assert.assertEquals(total2, leek2.getTotalLife());
+	}
+
+	@Test
 	public void fireworkMortarFiresOverObstacles() throws Exception {
 		initFightOnly();
 		var state = fight.getState();

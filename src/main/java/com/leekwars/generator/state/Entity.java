@@ -15,6 +15,7 @@ import java.util.function.Function;
 
 import com.leekwars.generator.util.Json;
 import tools.jackson.databind.node.ObjectNode;
+import com.leekwars.generator.action.ActionNovaVitality;
 import com.leekwars.generator.action.ActionRemoveEffect;
 import com.leekwars.generator.action.ActionUpdateEffect;
 import com.leekwars.generator.action.ActionUpdateEffectTurns;
@@ -935,6 +936,14 @@ public abstract class Entity {
 			double value = inputValue * (effect.getValue1() / 100);
 			boolean stackable = (effect.getModifiers() & Effect.MODIFIER_STACKABLE) != 0;
 			Effect.createEffect(this.state, Effect.TYPE_RAW_BUFF_RESISTANCE, effect.getTurns(), 1, value, 0, false, this, this, attack, 0, stackable, 0, 0, 0, effect.getModifiers());
+		}
+		else if (effect.getId() == Effect.TYPE_DAMAGE_TO_VITALITY) {
+			// Vie max seulement, sans soin : la vie courante ne bouge pas.
+			int value = (int) Math.round(inputValue * (effect.getValue1() / 100));
+			if (value > 0) {
+				state.log(new ActionNovaVitality(this, value));
+				addTotalLife(value, this);
+			}
 		}
 	}
 
