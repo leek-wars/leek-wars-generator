@@ -243,8 +243,6 @@ public class TestPolyglotObjectApi extends FightTestBase {
 		}
 	}
 
-	/** Comme evalPy, mais le corps de turn() est fourni tel quel (indenté) : permet un try/except, qui
-	 *  n'existe pas sous forme d'expression en Python. */
 	/**
 	 * Capture du drapeau : les 4 fonctions du mode (réservées à LS5 en LeekScript) et ses constantes
 	 * sont exposées en JS et en Python ; hors du mode, pas de drapeau et des zones vides.
@@ -288,6 +286,8 @@ public class TestPolyglotObjectApi extends FightTestBase {
 		}
 	}
 
+	/** Comme evalPy, mais le corps de turn() est fourni tel quel (indenté) : permet un try/except, qui
+	 *  n'existe pas sous forme d'expression en Python. */
 	private Object evalPyBody(PolyglotSandbox sb, String body) throws Exception {
 		return newAI(sb, "python", "me = Fight.me\ndef turn():\n" + body).runIA();
 	}

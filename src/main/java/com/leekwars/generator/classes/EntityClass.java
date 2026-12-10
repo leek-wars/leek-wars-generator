@@ -1159,7 +1159,8 @@ public class EntityClass {
 		if (value == null)
 			return (long) ai.getId();
 		var l = identityTarget(ai, value);
-		return l == null ? null : (long) ((EntityAI) l.getAI()).getId();
+		// Une entité sans IA (drapeau de la Capture du drapeau) n'a pas d'id d'IA
+		return l == null || l.getAI() == null ? null : (long) ((EntityAI) l.getAI()).getId();
 	}
 
 

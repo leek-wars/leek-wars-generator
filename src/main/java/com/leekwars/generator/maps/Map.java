@@ -721,13 +721,8 @@ public class Map {
 	 * la plus proche du centre d'abord, puis par id.
 	 */
 	public List<Cell> getCellsInZone(Cell center, int radius) {
-		List<Cell> zone = new ArrayList<>();
-		for (int x = center.x - radius; x <= center.x + radius; ++x) {
-			for (int y = center.y - radius; y <= center.y + radius; ++y) {
-				Cell c = getCell(x, y);
-				if (c != null && Pathfinding.getCaseDistance(c, center) <= radius) zone.add(c);
-			}
-		}
+		List<Cell> zone = getCellsInCircle(center, radius);
+		zone.removeIf(c -> Pathfinding.getCaseDistance(c, center) > radius);
 		zone.sort(java.util.Comparator.comparingInt((Cell c) -> Pathfinding.getCaseDistance(c, center)).thenComparingInt(Cell::getId));
 		return zone;
 	}

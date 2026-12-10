@@ -322,6 +322,28 @@ public class TestCaptureFlag extends FightTestBase {
 		Assert.assertEquals(1, countActions(Action.RESURRECT, a1));
 	}
 
+	/**
+	 * Le premier de l'ordre de jeu, revenu au début d'un tour, joue ce tour-là : il ne passe pas
+	 * derrière l'entité qui le suivait.
+	 */
+	@Test
+	public void firstInOrderRespawnsAndPlaysThatTurn() throws Exception {
+		start();
+		Entity first = state.getOrder().current();
+		Entity killer = first.getTeam() == a1.getTeam() ? b1 : a1;
+		first.removeLife(first.getLife(), 0, killer, DamageType.DIRECT, null, null);
+		Assert.assertTrue(first.isDead());
+		while (state.getTurn() < 4) state.endTurn();
+		Assert.assertFalse(first.isDead());
+		Assert.assertEquals(first, state.getOrder().current());
+	}
+
+	/** getAIID() sur un drapeau (entité sans IA) : null, pas de plantage. */
+	@Test
+	public void aiIdOfAFlagIsNull() throws Exception {
+		Assert.assertEquals("null", eval(5, "getAIID(getEnemyFlag())"));
+	}
+
 	/** Toute une équipe morte au même instant : elle a perdu, retour ou pas. */
 	@Test
 	public void wholeTeamDeadLoses() throws Exception {

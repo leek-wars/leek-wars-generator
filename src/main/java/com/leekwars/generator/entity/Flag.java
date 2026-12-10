@@ -43,10 +43,12 @@ public class Flag extends Entity {
 	}
 
 	/**
-	 * Les seuls effets qu'un drapeau subit : la permutation, et l'état Dense (Neutronium), qui
-	 * l'empêche d'être échangé. Tout autre effet, dont un autre état, est sans prise sur lui.
+	 * Les seuls effets qu'un drapeau subit d'un autre : la permutation, et l'état Dense
+	 * (Neutronium), qui l'empêche d'être échangé. Tout autre effet, dont un autre état, est sans
+	 * prise sur lui ; poussées, attractions et repoussées ne passent pas par un effet.
 	 */
-	public static boolean accepts(int effect, double value) {
+	@Override
+	public boolean acceptsEffect(int effect, double value) {
 		return effect == Effect.TYPE_PERMUTATION
 			|| (effect == Effect.TYPE_ADD_STATE && (int) value == EntityState.DENSE.ordinal());
 	}

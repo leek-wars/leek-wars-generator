@@ -249,6 +249,10 @@ public class Attack {
 					if (onCaster && targetEntity == caster) {
 						continue;
 					}
+					// Cible sans prise pour cet effet (drapeau) : ni touchée, ni comptée
+					if (targetEntity != caster && !targetEntity.acceptsEffect(parameters.getId(), parameters.getValue1())) {
+						continue;
+					}
 					// L'effet est déjà sur la cible et pas remplaçable
 					if (not_replaceable && targetEntity.hasEffect(itemID)) {
 						continue;

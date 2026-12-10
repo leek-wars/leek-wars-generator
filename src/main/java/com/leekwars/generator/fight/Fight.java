@@ -139,6 +139,9 @@ public class Fight {
 	}
 
 	public void log(Action log) {
+		// Capture du drapeau : le combat s'est arrêté à la capture, l'IA n'écrit plus rien
+		// (say, lama, show, erreurs) au rapport
+		if (state.getFlagCapturedBy() >= 0) return;
 		state.getActions().log(log);
 	}
 

@@ -971,7 +971,7 @@ public class State {
 			}
 			if (cell == null) continue;
 			it.remove();
-			order.addEntity(startingIndex(leek), leek);
+			order.addEntityBeforeCurrent(startingIndex(leek), leek);
 			leek.resurrect(leek, 1.0, true);
 			leek.setLife(Math.max(1, leek.getTotalLife() / 2));
 			revive(leek, leek, cell);
@@ -1252,6 +1252,7 @@ public class State {
 
 		// Une entité amputée n'a plus de mains pour tenir une arme
 		if (entity.hasState(EntityState.AMPUTATED)) return false;
+		if (flagCaptured()) return false; // Drapeau capturé : le combat est fini
 
 		// 1 TP required
 		if (entity.getTP() <= 0) return false;

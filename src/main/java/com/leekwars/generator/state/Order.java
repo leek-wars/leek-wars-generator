@@ -34,6 +34,20 @@ public class Order {
 		}
 	}
 
+	/**
+	 * Insère une entité au début d'un tour, avant que l'entité courante n'ait joué : placée à
+	 * l'index courant, elle devient l'entité courante et joue ce tour-ci (addEntity la mettrait
+	 * derrière, et elle sauterait le tour).
+	 */
+	public void addEntityBeforeCurrent(int index, Entity entity) {
+
+		leeks.add(index, entity);
+
+		if (index < position) {
+			position++;
+		}
+	}
+
 	public void removeEntity(Entity leek) {
 		int index = leeks.indexOf(leek);
 		if (index == -1) {
