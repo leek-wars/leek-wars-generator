@@ -245,6 +245,49 @@ public class TestPolyglotObjectApi extends FightTestBase {
 
 	/** Comme evalPy, mais le corps de turn() est fourni tel quel (indenté) : permet un try/except, qui
 	 *  n'existe pas sous forme d'expression en Python. */
+	/**
+	 * Capture du drapeau : les 4 fonctions du mode (réservées à LS5 en LeekScript) et ses constantes
+	 * sont exposées en JS et en Python ; hors du mode, pas de drapeau et des zones vides.
+	 */
+	@Test
+	public void captureFlagApiInJsAndPython() throws Exception {
+		var state = fight.getState();
+		state.setType(com.leekwars.generator.state.State.TYPE_CAPTURE_FLAG);
+		initFightOnly();
+		Entity enemyFlag = null, alliedFlag = null;
+		for (Entity flag : state.getFlags()) {
+			if (flag.getTeam() == leek1.getTeam()) alliedFlag = flag; else enemyFlag = flag;
+		}
+		Assert.assertNotNull(enemyFlag);
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			Assert.assertEquals((long) enemyFlag.getFId(), ((Number) eval(sb, "Fight.getEnemyFlag().id;")).longValue());
+			Assert.assertEquals((long) alliedFlag.getFId(), ((Number) eval(sb, "Fight.getAlliedFlag().id;")).longValue());
+			Assert.assertEquals(Boolean.TRUE, eval(sb, "Fight.getEnemyFlag().entityType === Entity.Type.FLAG && Entity.Type.FLAG === 7;"));
+			Assert.assertEquals(Boolean.TRUE, eval(sb, "Fight.Type.CAPTURE_FLAG === 8;"));
+			Assert.assertEquals(13L, ((Number) eval(sb, "Fight.getAlliedFlagZone().length;")).longValue());
+			// La zone alliée contient le drapeau allié (au centre), pas l'ennemi
+			Assert.assertEquals(Boolean.TRUE, eval(sb, "Fight.getAlliedFlagZone().some(c => c.id === Fight.getAlliedFlag().cell.id)"
+				+ " && !Fight.getAlliedFlagZone().some(c => c.id === Fight.getEnemyFlag().cell.id);"));
+			// Le drapeau n'est pas un ennemi : absent de getEnemies()
+			Assert.assertEquals(Boolean.TRUE, eval(sb, "!Fight.getEnemies().some(e => e.id === Fight.getEnemyFlag().id);"));
+
+			Assert.assertEquals((long) enemyFlag.getFId(), ((Number) evalPy(sb, "Fight.getEnemyFlag().id")).longValue());
+			Assert.assertEquals(Boolean.TRUE, evalPy(sb, "Fight.getEnemyFlag().entityType == Entity.Type.FLAG and Fight.Type.CAPTURE_FLAG == 8"));
+			Assert.assertEquals(13L, ((Number) evalPy(sb, "len(Fight.getEnemyFlagZone())")).longValue());
+			Assert.assertEquals(Boolean.TRUE, evalPy(sb, "Fight.getEnemyFlag().cell.id in [c.id for c in Fight.getEnemyFlagZone()]"));
+		}
+	}
+
+	/** Hors Capture du drapeau : getEnemyFlag() vaut null / None, les zones sont vides. */
+	@Test
+	public void captureFlagApiOutsideTheMode() throws Exception {
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			Assert.assertEquals(Boolean.TRUE, eval(sb, "Fight.getEnemyFlag() === null && Fight.getAlliedFlagZone().length === 0;"));
+			Assert.assertEquals(Boolean.TRUE, evalPy(sb, "Fight.getEnemyFlag() is None and len(Fight.getAlliedFlagZone()) == 0"));
+		}
+	}
+
 	private Object evalPyBody(PolyglotSandbox sb, String body) throws Exception {
 		return newAI(sb, "python", "me = Fight.me\ndef turn():\n" + body).runIA();
 	}

@@ -502,6 +502,11 @@
 		getDeadAlliesCount: function () { return F.getDeadAlliesCount(); },
 		getAlliedTurret: function () { return ent(F.getAlliedTurret()); },
 		getEnemyTurret: function () { return ent(F.getEnemyTurret()); },
+		// Capture du drapeau : drapeaux (null hors du mode) et cases des zones de chaque équipe.
+		getAlliedFlag: function () { return ent(F.getAlliedFlag()); },
+		getEnemyFlag: function () { return ent(F.getEnemyFlag()); },
+		getAlliedFlagZone: function () { return cells(F.getAlliedFlagZone()); },
+		getEnemyFlagZone: function () { return cells(F.getEnemyFlagZone()); },
 		// Entité alliée/ennemie la plus proche d'une CELLULE (complète getNearestEnemyTo qui prend une entité).
 		getNearestEnemyToCell: function (c) { return ent(F.getNearestEnemyToCell(cid(c))); },
 		getNearestAllyToCell: function (c) { return ent(F.getNearestAllyToCell(cid(c))); },

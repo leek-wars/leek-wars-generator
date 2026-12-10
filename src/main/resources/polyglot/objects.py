@@ -635,6 +635,11 @@ def _lw_build(G, NAMES):
         def getDeadAlliesCount(self): return F.getDeadAlliesCount()
         def getAlliedTurret(self): return _ent(F.getAlliedTurret())
         def getEnemyTurret(self): return _ent(F.getEnemyTurret())
+        # Capture du drapeau : drapeaux (None hors du mode) et cases des zones de chaque équipe.
+        def getAlliedFlag(self): return _ent(F.getAlliedFlag())
+        def getEnemyFlag(self): return _ent(F.getEnemyFlag())
+        def getAlliedFlagZone(self): return _cells(F.getAlliedFlagZone())
+        def getEnemyFlagZone(self): return _cells(F.getEnemyFlagZone())
         # Joueur suivant / precedent dans l'ordre de jeu (defaut : relatif a soi).
         def getNextPlayer(self, entity=None): return _ent(F.getNextPlayer() if entity is None else F.getNextPlayer(_eid(entity)))
         def getPreviousPlayer(self, entity=None): return _ent(F.getPreviousPlayer() if entity is None else F.getPreviousPlayer(_eid(entity)))

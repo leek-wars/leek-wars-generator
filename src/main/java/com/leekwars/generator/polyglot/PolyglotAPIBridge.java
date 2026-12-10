@@ -84,16 +84,19 @@ public class PolyglotAPIBridge {
 	private static Map<String, Map<Integer, Method>> resolveFunctions() {
 		Map<String, Map<Integer, Method>> resolved = new HashMap<>();
 		// 1) Fonctions de COMBAT (com.leekwars.generator.classes.*). Prioritaires.
-		addFunctions(resolved, FightFunctions.getFunctions(), CLASSES_PACKAGE);
+		// Fonctions de combat : jusqu'à la plus haute version connue. Une fonction réservée à LS5
+		// (ex. getEnemyFlag) ne l'est que pour ne pas entrer en collision avec un nom défini par une
+		// IA LeekScript v1-4 ; JS et Python n'ont pas d'IA de ce genre à protéger.
+		addFunctions(resolved, FightFunctions.getFunctions(), CLASSES_PACKAGE, LeekScript.MAX_VERSION);
 		// 2) Bibliotheque STANDARD LeekScript (leekscript.runner.classes.*) : getColor, round, min,
 		//    max, abs... que les IA portees depuis LeekScript appellent comme des globales. On
 		//    n'ecrase pas une fonction de combat deja resolue (le combat a la priorite).
-		addFunctions(resolved, LeekFunctions.getStandardFunctions(), STD_CLASSES_PACKAGE);
+		addFunctions(resolved, LeekFunctions.getStandardFunctions(), STD_CLASSES_PACKAGE, LeekScript.LATEST_VERSION);
 		return resolved;
 	}
 
 	private static void addFunctions(Map<String, Map<Integer, Method>> resolved,
-			Map<String, LeekFunctions> functions, String classesPackage) {
+			Map<String, LeekFunctions> functions, String classesPackage, int newestVersion) {
 		for (Map.Entry<String, LeekFunctions> entry : functions.entrySet()) {
 			if (resolved.containsKey(entry.getKey())) {
 				continue; // deja fourni par une source prioritaire (combat)
@@ -102,8 +105,9 @@ public class PolyglotAPIBridge {
 			// Argument fichier : chemin lu à la compilation LeekScript, rien d'équivalent en JS/Python.
 			if (fn.hasFileArgument()) continue;
 			COSTS.put(entry.getKey(), fn.getOperations());
-			// On cible la derniere version : on ignore les fonctions retirees ou pas encore disponibles.
-			if (LeekScript.LATEST_VERSION < fn.getMinVersion() || LeekScript.LATEST_VERSION > fn.getMaxVersion()) {
+			// On cible la derniere version : on ignore les fonctions retirees ou pas encore disponibles
+			// (jusqu'à `newestVersion`).
+			if (newestVersion < fn.getMinVersion() || LeekScript.LATEST_VERSION > fn.getMaxVersion()) {
 				continue;
 			}
 			Map<Integer, Method> byArity = resolveOverloads(classesPackage, fn.getStandardClass(), entry.getKey());
