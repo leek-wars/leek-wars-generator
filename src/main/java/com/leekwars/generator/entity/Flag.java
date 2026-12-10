@@ -1,6 +1,7 @@
 package com.leekwars.generator.entity;
 
 import com.leekwars.generator.attack.DamageType;
+import com.leekwars.generator.attack.EntityState;
 import com.leekwars.generator.effect.Effect;
 import com.leekwars.generator.items.Item;
 import com.leekwars.generator.state.Entity;
@@ -23,6 +24,12 @@ public class Flag extends Entity {
 		setLife(1);
 		setFarmer(-1);
 		setTeam(team);
+	}
+
+	/** État Invincible affiché, comme l'état Statique d'une tourelle ; il garde son unique point de vie. */
+	@Override
+	public void applyPermanentStates() {
+		addPermanentState(EntityState.INVINCIBLE);
 	}
 
 	@Override

@@ -371,6 +371,11 @@ public class TestCaptureFlag extends FightTestBase {
 		}
 		Assert.assertEquals(2, flags);
 		Assert.assertEquals("Personne n'a capturé : nul", -1, fight.getWinner());
+		// Chaque drapeau porte l'état Invincible, et garde son unique point de vie
+		for (Entity flag : state.getFlags()) {
+			Assert.assertTrue(flag.hasState(com.leekwars.generator.attack.EntityState.INVINCIBLE));
+			Assert.assertEquals(1, flag.getLife());
+		}
 	}
 
 	/** Hors Capture du drapeau : pas de drapeau, zones vides. */

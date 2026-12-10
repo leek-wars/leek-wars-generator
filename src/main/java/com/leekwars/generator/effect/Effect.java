@@ -215,8 +215,8 @@ public abstract class Effect {
 			return 0;
 		}
 		// Un drapeau (Capture du drapeau) est invincible et n'a pas de caractéristiques : seule
-		// la permutation le touche
-		if (target.getType() == Entity.TYPE_FLAG && !com.leekwars.generator.entity.Flag.accepts(id)) {
+		// la permutation le touche, et son propre état Invincible (posé par lui-même)
+		if (target.getType() == Entity.TYPE_FLAG && caster != target && !com.leekwars.generator.entity.Flag.accepts(id)) {
 			return 0;
 		}
 		// Defensive try/catch matches the previous reflection-based code: a buggy

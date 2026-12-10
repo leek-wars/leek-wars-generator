@@ -768,6 +768,9 @@ public class State {
 		}
 		actions.addMap(map);
 		actions.log(new ActionStartFight(teams.get(0).size(), teams.get(1).size()));
+		for (Entity flag : flags) {
+			flag.applyPermanentStates();
+		}
 
 		// Colossus: apply initial x3 multiply stats effect on team 2 (the colossus)
 		// Must be after ActionStartFight so the client processes it
