@@ -35,7 +35,8 @@ import tools.jackson.databind.node.ObjectNode;
  * Équipements (« loadouts ») écrits en JSON dans les fichiers du joueur, au format d'export de
  * la page du poireau : les items y sont désignés par leur nom (`weapon_m_laser`, `chip_mutation`,
  * `core3`, ou `m_laser` sans préfixe) ou par leur id. `getLoadout("builds/tank.json")` reçoit le
- * CONTENU du fichier, lu à la compilation (LeekFunctions.setFileArgument), et rend les items
+ * CONTENU du fichier, lu à la compilation (LeekFunctions.setFileArgument) ou à l'exécution pour un
+ * chemin calculé (AI.runtimeFileContent), et rend les items
  * convertis en ids : ceux des constantes WEAPON_* et CHIP_*, le template pour les composants.
  */
 public class LoadoutClass {
@@ -44,6 +45,8 @@ public class LoadoutClass {
 	private static final Pattern DIGITS = Pattern.compile("\\d{1,9}");
 
 	public static Object getLoadout(EntityAI ai, String json) throws LeekRunException {
+		// Chemin calculé dont le fichier n'a pas pu être lu : l'avertissement est déjà au journal
+		if (json == null) return null;
 		var loadouts = readLoadouts(ai, json);
 		return loadouts == null ? null : LeekValueManager.parseJSON(loadouts, ai);
 	}

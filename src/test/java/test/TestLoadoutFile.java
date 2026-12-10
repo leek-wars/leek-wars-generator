@@ -204,11 +204,18 @@ public class TestLoadoutFile extends FightTestBase {
 	}
 
 	@Test
-	public void pathMustBeALiteral() throws Exception {
-		Assert.assertEquals(Error.FILE_PATH_EXPECTED, firstError(Map.of(
-			"t6/main.leek", "var p = 'a.json'\nreturn getLoadout(p)",
-			"t6/a.json", TANK
-		), "t6/main.leek"));
+	public void computedPathIsReadAtRuntime() throws Exception {
+		// Le nom de l'ensemble choisi en combat : chemin calculé, lu à l'exécution, relatif au fichier de l'appel
+		var result = run(Map.of(
+			"t6/main.leek", "include('lib/pick.leek')\nreturn [pick('Tank').weapons, pick('Absent')]",
+			"t6/lib/pick.leek", "function pick(name) { return getLoadout('../Loadouts/' + name + '.json') }",
+			"t6/Loadouts/Tank.json", TANK
+		), "t6/main.leek");
+		Assert.assertEquals("[[47, 37], null]", result);
+		// Plus d'erreur à la compilation pour un chemin calculé
+		Assert.assertNull(firstError(Map.of(
+			"t6b/main.leek", "var p = 'a.json'\nreturn getLoadout(p)"
+		), "t6b/main.leek"));
 	}
 
 	@Test
