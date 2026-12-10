@@ -340,17 +340,17 @@ public class PolyglotEntityAI extends EntityAI {
 		this(languageId, source, null, null, sandbox);
 	}
 
+	@Override
+	protected void playerFileWarning(Error error, String name) {
+		addSystemLog(AILog.WARNING, error, new String[] { name });
+	}
+
 	/**
 	 * Contenu d'un fichier du joueur pour fileRead / getLoadout : chemin relatif au module qui appelle
 	 * (/ai/..., trouvé par le prélude dans la pile) ou à l'entrée. Lu une fois par combat (contenu
 	 * figé), facturé à la première lecture, mêmes bornes qu'en LeekScript. null, avec un avertissement
 	 * au rapport (une fois), si le fichier est introuvable, hors du dossier du joueur ou trop gros.
 	 */
-	@Override
-	protected void playerFileWarning(Error error, String name) {
-		addSystemLog(AILog.WARNING, error, new String[] { name });
-	}
-
 	public String readPlayerFile(String callerModule, String path) throws LeekRunException {
 		// Cache, plafonds, coût et avertissement : la lecture commune à LeekScript (AI.playerFile)
 		String leekPath = fileSystem == null ? null : fileSystem.resolveDataPath(callerModule, path);
