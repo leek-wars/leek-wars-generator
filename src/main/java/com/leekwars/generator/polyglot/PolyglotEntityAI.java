@@ -36,7 +36,6 @@ import com.leekwars.generator.state.Entity;
 
 import leekscript.AILog;
 import leekscript.common.Error;
-import leekscript.compiler.bloc.MainLeekBlock;
 import leekscript.compiler.AIFile;
 import leekscript.compiler.LeekScript;
 import leekscript.runner.LeekFunctions;
@@ -186,9 +185,6 @@ public class PolyglotEntityAI extends EntityAI {
 	private final PolyglotSandbox sandbox;
 	private final String entryPath;            // chemin LeekScript de l'entree (null = mono-fichier)
 	private final PolyglotFileSystem fileSystem; // fichiers du joueur montes (null = mono-fichier)
-	// Fichiers lus par fileRead / getLoadout (null = refusé, signalé une fois) : cf readPlayerFile.
-	private final Map<String, String> readFiles = new HashMap<>();
-	private int readFilesLength;
 	private final boolean jsModule;            // entree JS chargee comme module ES
 	private Context context;
 	/** Cap RAM guest (sandbox.MaxHeapMemory, octets) du contexte courant : donne aussi maxRAM (System.maxRAM), et sert aux journaux de depassement. */
@@ -350,26 +346,18 @@ public class PolyglotEntityAI extends EntityAI {
 	 * figé), facturé à la première lecture, mêmes bornes qu'en LeekScript. null, avec un avertissement
 	 * au rapport (une fois), si le fichier est introuvable, hors du dossier du joueur ou trop gros.
 	 */
+	@Override
+	protected void playerFileWarning(Error error, String name) {
+		addSystemLog(AILog.WARNING, error, new String[] { name });
+	}
+
 	public String readPlayerFile(String callerModule, String path) throws LeekRunException {
+		// Cache, plafonds, coût et avertissement : la lecture commune à LeekScript (AI.playerFile)
 		String leekPath = fileSystem == null ? null : fileSystem.resolveDataPath(callerModule, path);
-		String key = leekPath != null ? leekPath : String.valueOf(path);
-		if (readFiles.containsKey(key)) return readFiles.get(key);
-		String content = leekPath == null ? null : fileSystem.readFile(leekPath);
-		Error refusal = null;
-		if (content == null) {
-			refusal = Error.FILE_NOT_FOUND;
-		} else if (content.length() > MainLeekBlock.MAX_FILE_CONTENT || readFilesLength + content.length() > MainLeekBlock.MAX_FILE_CONTENTS) {
-			refusal = Error.FILE_TOO_LARGE;
-		}
-		if (refusal != null) {
-			addSystemLog(AILog.WARNING, refusal, new String[] { String.valueOf(path) });
-			content = null;
-		} else {
-			ops(content.length());
-			readFilesLength += content.length();
-		}
-		readFiles.put(key, content);
-		return content;
+		return playerFile(leekPath != null ? leekPath : String.valueOf(path), String.valueOf(path), () -> {
+			String content = leekPath == null ? null : fileSystem.readFile(leekPath);
+			return content == null ? null : new PlayerFile(leekPath, content);
+		});
 	}
 
 	public PolyglotEntityAI(String languageId, String source, String entryPath, PolyglotFileSystem fileSystem, PolyglotSandbox sandbox) {

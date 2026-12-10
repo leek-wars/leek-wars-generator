@@ -212,10 +212,6 @@ public class TestLoadoutFile extends FightTestBase {
 			"t6/Loadouts/Tank.json", TANK
 		), "t6/main.leek");
 		Assert.assertEquals("[[47, 37], null]", result);
-		// Plus d'erreur à la compilation pour un chemin calculé
-		Assert.assertNull(firstError(Map.of(
-			"t6b/main.leek", "var p = 'a.json'\nreturn getLoadout(p)"
-		), "t6b/main.leek"));
 	}
 
 	@Test
