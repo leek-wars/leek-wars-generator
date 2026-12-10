@@ -63,12 +63,7 @@ public class LeekLog extends AILog {
 		farmerLogs.addPause(entity);
 	}
 
-	@Override
-	public boolean isFull() {
-		return farmerLogs.isFull();
-	}
-
-	// Le budget du journal est celui de l'éleveur, partagé par ses poireaux et invocations
+	// Le budget du journal est celui de l'éleveur, partagé par ses poireaux et invocations (isFull en découle)
 	@Override
 	public int getUsedSize() {
 		return farmerLogs.getUsedSize();
@@ -76,7 +71,7 @@ public class LeekLog extends AILog {
 
 	@Override
 	public int getMaxSize() {
-		return FarmerLog.MAX_LENGTH;
+		return farmerLogs.getMaxSize();
 	}
 
 	@Override

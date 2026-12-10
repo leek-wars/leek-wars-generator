@@ -53,7 +53,7 @@ public class TestPolyglotDebugBudget extends FightTestBase {
 	@Test
 	public void debugBudgetIsTheSameInEveryLanguage() throws Exception {
 		initFightOnly();
-		String expected = "[23, " + FarmerLog.MAX_LENGTH + "]";
+		String expected = "[23, 500000]";
 		Assert.assertEquals(expected, run(""));
 		Assert.assertEquals(expected, run(".ts"));
 		Assert.assertEquals(expected, run(".js"));

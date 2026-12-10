@@ -672,9 +672,9 @@ public class TestFightFunctions {
 		mLeek2.setAI(second);
 		second.setLogs(new LeekLog(logs, mLeek2));
 		second.setFight(mFight);
-		Assert.assertEquals("[23, " + FarmerLog.MAX_LENGTH + "]", second.string(second.runIA()));
+		Assert.assertEquals("[23, 500000]", second.string(second.runIA()));
 		// Journal plein : l'utilisé atteint le maximum
-		logs.addSize(FarmerLog.MAX_LENGTH);
+		logs.addSize(logs.getMaxSize());
 		Assert.assertEquals("[500000, 500000]", second.string(second.runIA()));
 	}
 
