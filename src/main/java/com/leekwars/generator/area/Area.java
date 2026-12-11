@@ -37,6 +37,16 @@ public abstract class Area {
 
 	public abstract List<Cell> getArea(Map map, Cell launchCell, Cell targetCell, Entity caster);
 
+	/** Les cases praticables de `offsets` autour de (x, y) ; une case hors carte ou bloquée est ignorée. */
+	protected static List<Cell> cellsAt(Map map, int x, int y, int[][] offsets) {
+		var cells = new java.util.ArrayList<Cell>(offsets.length);
+		for (int[] o : offsets) {
+			Cell c = map.getCell(x + o[0], y + o[1]);
+			if (c != null && c.isWalkable()) cells.add(c);
+		}
+		return cells;
+	}
+
 	protected boolean isAvailable(Cell c, List<Cell> cells_to_ignore) {
 		if (c.isWalkable())
 			return true;

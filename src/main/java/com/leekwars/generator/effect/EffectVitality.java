@@ -1,6 +1,5 @@
 package com.leekwars.generator.effect;
 
-import com.leekwars.generator.action.ActionNovaVitality;
 import com.leekwars.generator.action.ActionVitality;
 import com.leekwars.generator.attack.EntityState;
 import com.leekwars.generator.state.State;
@@ -25,8 +24,7 @@ public class EffectVitality extends Effect {
 		// (`winMaxLife`). Rejouer un `VITALITY` amputé de son soin désynchroniserait la
 		// barre de vie du combat rendu, qui ajoute la valeur aux deux.
 		if (target.hasState(EntityState.UNHEALABLE)) {
-			state.log(new ActionNovaVitality(target, value));
-			target.addTotalLife(value, caster);
+			target.gainMaxLife(value, caster);
 			return;
 		}
 

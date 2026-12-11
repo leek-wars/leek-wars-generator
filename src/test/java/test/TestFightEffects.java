@@ -351,6 +351,21 @@ public class TestFightEffects extends FightTestBase {
 
 	// ---------- État Enraciné (ROOTED) ----------
 
+	/** Première case dont toutes les cases aux décalages `offsets` existent et vérifient `ok`. */
+	private Cell cellWithNeighbours(java.util.function.Predicate<Cell> ok, int[][] offsets) {
+		var map = fight.getState().getMap();
+		cells:
+		for (Cell c : map.getCells()) {
+			for (int[] o : offsets) {
+				Cell n = map.getCell(c.getX() + o[0], c.getY() + o[1]);
+				if (n == null || !ok.test(n)) continue cells;
+			}
+			return c;
+		}
+		Assert.fail("Aucune case ne convient");
+		return null;
+	}
+
 	/** Première case libre et praticable de la carte, différente des cases exclues. */
 	private Cell freeCell(Cell... excluded) {
 		var map = fight.getState().getMap();
@@ -552,18 +567,7 @@ public class TestFightEffects extends FightTestBase {
 		var area = com.leekwars.generator.area.Area.getArea(Weapons.getWeapon("leek_saber").getAttack(),
 			(byte) com.leekwars.generator.area.Area.TYPE_PERPENDICULAR_LINE);
 		// Une case au centre de la carte, ses voisines toutes praticables
-		Cell target = null;
-		for (Cell c : map.getCells()) {
-			int x = c.getX(), y = c.getY();
-			if (!c.isWalkable()) continue;
-			boolean ok = true;
-			for (int[] d : new int[][] { {1, 0}, {-1, 0}, {0, 1}, {0, -1} }) {
-				Cell n = map.getCell(x + d[0], y + d[1]);
-				if (n == null || !n.isWalkable()) ok = false;
-			}
-			if (ok) { target = c; break; }
-		}
-		Assert.assertNotNull(target);
+		Cell target = cellWithNeighbours(c -> c.isWalkable(), new int[][] { {0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1} });
 		int x = target.getX(), y = target.getY();
 
 		// Coup selon X : la garde couvre (x, y ± 1)
@@ -596,15 +600,7 @@ public class TestFightEffects extends FightTestBase {
 
 		// Lanceur en (x - 1, y), cible en (x, y), les deux autres de part et d'autre :
 		// la garde touche tout le monde, alliés compris
-		Cell center = null;
-		for (Cell c : map.getCells()) {
-			int x = c.getX(), y = c.getY();
-			Cell[] around = { c, map.getCell(x - 1, y), map.getCell(x, y - 1), map.getCell(x, y + 1) };
-			boolean ok = true;
-			for (Cell n : around) if (n == null || !n.available(map)) ok = false;
-			if (ok) { center = c; break; }
-		}
-		Assert.assertNotNull(center);
+		Cell center = cellWithNeighbours(c -> c.available(map), new int[][] { {0, 0}, {-1, 0}, {0, -1}, {0, 1} });
 		int x = center.getX(), y = center.getY();
 		state.teleportEntity(caster, map.getCell(x - 1, y), caster, 0);
 		state.teleportEntity(others.get(0), center, others.get(0), 0);

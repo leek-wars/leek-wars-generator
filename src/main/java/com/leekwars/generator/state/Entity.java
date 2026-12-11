@@ -702,6 +702,15 @@ public abstract class Entity {
 		return mTotalLife;
 	}
 
+	/**
+	 * Vie max en plus, sans soin (Nova vitalité, Vitalité sur un insoignable, passif dégâts → vie
+	 * max) : le client rejoue l'action sans toucher à la vie courante.
+	 */
+	public void gainMaxLife(int value, Entity caster) {
+		state.log(new ActionNovaVitality(this, value));
+		addTotalLife(value, caster);
+	}
+
 	public void addTotalLife(int vitality, Entity caster) {
 		mTotalLife += vitality;
 		state.statistics.vitality(this, caster, vitality);
@@ -940,10 +949,7 @@ public abstract class Entity {
 		else if (effect.getId() == Effect.TYPE_DAMAGE_TO_VITALITY) {
 			// Vie max seulement, sans soin : la vie courante ne bouge pas.
 			int value = (int) Math.round(inputValue * (effect.getValue1() / 100));
-			if (value > 0) {
-				state.log(new ActionNovaVitality(this, value));
-				addTotalLife(value, this);
-			}
+			if (value > 0) gainMaxLife(value, this);
 		}
 	}
 

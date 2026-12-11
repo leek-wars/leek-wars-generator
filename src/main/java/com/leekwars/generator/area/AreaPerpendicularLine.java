@@ -1,6 +1,5 @@
 package com.leekwars.generator.area;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import com.leekwars.generator.attack.Attack;
@@ -16,28 +15,20 @@ import com.leekwars.generator.state.Entity;
  */
 public class AreaPerpendicularLine extends Area {
 
+	/** Coup selon l'axe X : la garde couvre (x, y ± 1) ; selon l'axe Y : (x ± 1, y). */
+	private static final int[][] ALONG_X = { { 0, 0 }, { 0, -1 }, { 0, 1 } };
+	private static final int[][] ALONG_Y = { { 0, 0 }, { -1, 0 }, { 1, 0 } };
+	private static final int[][] TARGET_ONLY = { { 0, 0 } };
+
 	public AreaPerpendicularLine(Attack attack) {
 		super(attack);
 	}
 
 	@Override
 	public List<Cell> getArea(Map map, Cell launchCell, Cell targetCell, Entity caster) {
-		ArrayList<Cell> cells = new ArrayList<Cell>();
-		int x = targetCell.getX(), y = targetCell.getY();
-		int dx = Math.abs(x - launchCell.getX());
-		int dy = Math.abs(y - launchCell.getY());
-		// Pas de côté : (0, 1) si le coup suit l'axe X, (1, 0) s'il suit l'axe Y
-		int sx = dy > dx ? 1 : 0;
-		int sy = dx > dy ? 1 : 0;
-		add(cells, map.getCell(x, y));
-		if (sx != 0 || sy != 0) {
-			add(cells, map.getCell(x - sx, y - sy));
-			add(cells, map.getCell(x + sx, y + sy));
-		}
-		return cells;
-	}
-
-	private static void add(List<Cell> cells, Cell c) {
-		if (c != null && c.isWalkable()) cells.add(c);
+		int dx = Math.abs(targetCell.getX() - launchCell.getX());
+		int dy = Math.abs(targetCell.getY() - launchCell.getY());
+		int[][] offsets = dx > dy ? ALONG_X : dy > dx ? ALONG_Y : TARGET_ONLY;
+		return cellsAt(map, targetCell.getX(), targetCell.getY(), offsets);
 	}
 }
