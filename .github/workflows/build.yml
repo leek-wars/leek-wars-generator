@@ -28,12 +28,12 @@ jobs:
 
     steps:
     # Appelé par leekscript, github.repository est celui de l'appelant.
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         repository: ${{ inputs.leekscript-ref && 'leek-wars/leek-wars-generator' || github.repository }}
     # Leekscript master et pas le commit épinglé du sous-module : le serveur compile les masters
     # des deux dépôts.
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
         repository: leek-wars/leekscript
         ref: ${{ inputs.leekscript-ref || 'master' }}
