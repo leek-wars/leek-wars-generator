@@ -8,11 +8,9 @@ import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -249,7 +247,15 @@ public class PolyglotSandbox implements AutoCloseable {
 	 * propre Context (globals separes) avec son propre cap {@code sandbox.MaxHeapMemory}.
 	 */
 	private static final Map<String, Engine> ENGINES = new ConcurrentHashMap<>();
-	private final List<Context> contexts = Collections.synchronizedList(new ArrayList<>());
+	/** Contextes de ce sandbox pas encore fermes, et leur langage. */
+	private final Map<Context, String> contexts = new ConcurrentHashMap<>();
+	/** Par langage : contextes de combat ouverts et pas encore fermes, tous sandboxes confondus. */
+	private static final Map<String, Integer> LIVE_CONTEXTS = new ConcurrentHashMap<>();
+
+	/** Contextes de combat ouverts par langage, tous combats du processus confondus (journal memoire du worker). */
+	public static Map<String, Integer> liveContexts() {
+		return new TreeMap<>(LIVE_CONTEXTS);
+	}
 	/** Cellules des operations hote branchees sur un contexte, rendues au pool une fois ce contexte ferme. */
 	private final Map<Context, HostOperationsCell> hostCells = new ConcurrentHashMap<>();
 
@@ -487,7 +493,8 @@ public class PolyglotSandbox implements AutoCloseable {
 		}
 
 		Context context = buildPastCollectedContextCleanup(builder::build, languageId);
-		contexts.add(context);
+		LIVE_CONTEXTS.merge(languageId, 1, Integer::sum);
+		contexts.put(context, languageId);
 		return context;
 	}
 
@@ -646,11 +653,11 @@ public class PolyglotSandbox implements AutoCloseable {
 	 * l'isolate la lit peut-etre encore).
 	 */
 	public void closeAndForget(Context context, boolean cancelIfExecuting) {
-		closeAndRelease(context, cancelIfExecuting);
+		closeAndRelease(context, contexts.get(context), cancelIfExecuting);
 		contexts.remove(context); // apres : une Error de close le laisse a fermer par close()
 	}
 
-	private void closeAndRelease(Context context, boolean cancelIfExecuting) {
+	private void closeAndRelease(Context context, String languageId, boolean cancelIfExecuting) {
 		boolean closed = false;
 		try {
 			context.close(cancelIfExecuting);
@@ -658,6 +665,8 @@ public class PolyglotSandbox implements AutoCloseable {
 		} catch (Exception ignore) {
 			// best effort
 		}
+		// Un contexte qui n'a pas pu etre ferme reste compte ouvert : sa memoire l'est encore
+		if (closed && languageId != null) LIVE_CONTEXTS.merge(languageId, -1, Integer::sum);
 		releaseHostCell(context, closed);
 	}
 
@@ -682,12 +691,8 @@ public class PolyglotSandbox implements AutoCloseable {
 		// est bien rendue a la fermeture. Les ENGINES (isolates) sont STATIQUES et partages par tous
 		// les combats -> jamais fermes ici (les fermer par combat fuitait la memoire native de
 		// l'isolate, cf #OOM worker et le champ ENGINES). Ils vivent le temps de la JVM.
-		synchronized (contexts) {
-			for (Context context : contexts) {
-				closeAndRelease(context, true); // cancelIfExecuting : ne relance pas si epuise
-			}
-			contexts.clear();
-		}
+		contexts.forEach((context, languageId) -> closeAndRelease(context, languageId, true)); // cancelIfExecuting : ne relance pas si epuise
+		contexts.clear();
 	}
 
 	// ---------- Sonde de saturation de l'isolate ----------
