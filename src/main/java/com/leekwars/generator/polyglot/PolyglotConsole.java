@@ -173,10 +173,13 @@ public class PolyglotConsole implements AutoCloseable {
 				ops = readCounter() - before;
 				display = context.getBindings("js").getMember("__lw_inspect").execute(v).asString();
 			} else {
-				Value v = context.getBindings("python").getMember(block ? "__lw_run_block" : "__lw_run").execute(source);
-				display = v.isString() ? v.asString() : null;
-				// repr() tourne dans __lw_run (source lw:, non comptee) : rien a soustraire en Python.
+				Value bindings = context.getBindings("python");
+				Value v = bindings.getMember(block ? "__lw_run_block" : "__lw_run").execute(source);
+				// Compteur lu AVANT repr() : GraalPy facture ses operations natives (repr d'une liste, par element),
+				// meme depuis le prelude. Mettre le resultat en texte n'est pas le code du joueur.
 				ops = readCounter() - before;
+				Value shown = bindings.getMember("__lw_show").execute(v);
+				display = shown.isString() ? shown.asString() : null;
 			}
 			return new Result(display, ops);
 		} catch (PolyglotException e) {
@@ -264,8 +267,8 @@ public class PolyglotConsole implements AutoCloseable {
 
 	// REPL Python : compile en mode 'single' pour que les statements-expression passent par displayhook
 	// (echo du repr, comme l'interpreteur interactif), execute dans un namespace persistant (__lw_g) pour
-	// que l'etat survive entre lignes, et reroute print vers la fonction hote __lw_log. __lw_run renvoie le
-	// repr capture (chaine) ou l'objet sentinelle __lw_NO quand la ligne ne rend rien (None ou statement).
+	// que l'etat survive entre lignes, et reroute print vers la fonction hote __lw_log. __lw_run renvoie la
+	// valeur affichee ou l'objet sentinelle __lw_NO quand la ligne ne rend rien (None ou statement) ; __lw_show en fait le repr.
 	private static final String PY_SETUP =
 		"import sys as __lw_sys, builtins as __lw_b\n"
 		+ "__lw_g = {'__name__': '__console__', '__builtins__': __lw_b}\n"
@@ -273,7 +276,9 @@ public class PolyglotConsole implements AutoCloseable {
 		+ "__lw_cap = [__lw_NO]\n"
 		+ "def __lw_disp(v):\n"
 		+ "    if v is not None:\n"
-		+ "        __lw_cap[0] = repr(v)\n"
+		+ "        __lw_cap[0] = v\n"
+		+ "def __lw_show(v):\n"
+		+ "    return None if v is __lw_NO else repr(v)\n"
 		+ "def __lw_run(src):\n"
 		+ "    __lw_cap[0] = __lw_NO\n"
 		+ "    old = __lw_sys.displayhook\n"
@@ -296,7 +301,7 @@ public class PolyglotConsole implements AutoCloseable {
 		+ "    if last is None:\n"
 		+ "        return __lw_NO\n"
 		+ "    v = eval(compile(last, '<console>', 'eval'), __lw_g)\n"
-		+ "    return __lw_NO if v is None else repr(v)\n"
+		+ "    return __lw_NO if v is None else v\n"
 		+ "def __lw_print(*a, sep=' ', end='\\n', file=None, flush=False):\n"
 		+ "    __lw_log(sep.join(str(_x) for _x in a))\n"
 		+ "__lw_b.print = __lw_print\n";
