@@ -382,8 +382,16 @@ public final class StatementCounter extends TruffleInstrument {
 		}
 	}
 
-	@Override
-	protected void onCreate(Env env) {
+	/** Sondes de JS posees : au premier contexte JS du moteur (cf countJs). */
+	private final AtomicBoolean jsCounting = new AtomicBoolean();
+
+	/**
+	 * Sondes du code JS, posees au premier contexte JS initialise et pas a la creation de l'instrument : Truffle
+	 * demande a chaque racine, quel que soit son langage, de materialiser toutes les balises des filtres, et GraalPy
+	 * refuse ControlFlowBlockTag, une balise de GraalJS (le generateur cree un moteur par langage). Le code Python,
+	 * lui, n'est pas instrumente.
+	 */
+	private void countJs(Env env, LanguageInfo js) {
 		// Granularite EXPRESSION pour TOUS les langages : chaque statement et chaque sous-expression
 		// executee compte, proche du modele LeekScript "1 op par operateur" -> facteur de calibration
 		// cote generator proche de 1. GraalJS tague nativement. Un noeud tague Statement ET Expression
@@ -409,12 +417,11 @@ public final class StatementCounter extends TruffleInstrument {
 		// //# sourceURL=lw:x en JS, compile(src, 'lw:x', 'exec') en Python) et son code n'etait plus
 		// compte. L'hote donne en plus a ses preludes une URI lwprelude:, que le joueur ne fixe pas.
 		// (Une source interne ne convient pas : GraalPy l'execute hors de __main__.)
-		LanguageInfo js = env.getLanguages().get("js");
-		Class<? extends Tag> block = js == null ? null : Tag.findProvidedTag(js, "ControlFlowBlockTag");
+		Class<? extends Tag> block = Tag.findProvidedTag(js, "ControlFlowBlockTag");
 		Class<?>[] heads = block == null ? new Class<?>[] { StandardTags.StatementTag.class, StandardTags.RootBodyTag.class, StandardTags.RootTag.class }
 				: new Class<?>[] { StandardTags.StatementTag.class, StandardTags.RootBodyTag.class, StandardTags.RootTag.class, block };
 		SourceSectionFilter filter = SourceSectionFilter.newBuilder()
-				.sourceIs(source -> !isPrelude(source) && !"python".equals(source.getLanguage()))
+				.sourceIs(source -> "js".equals(source.getLanguage()) && !isPrelude(source))
 				.tagIs(heads)
 				.build();
 		env.getInstrumenter().attachExecutionEventFactory(filter, context -> {
@@ -434,6 +441,10 @@ public final class StatementCounter extends TruffleInstrument {
 				}
 			};
 		});
+	}
+
+	@Override
+	protected void onCreate(Env env) {
 		// Publie la facade du compteur du contexte dans ses polyglot bindings (il faut etre
 		// entre dans le contexte pour y acceder). Tente aux deux hooks (creation + init
 		// langage) : le premier qui passe gagne, les erreurs sont loggees (jamais bloquant).
@@ -466,7 +477,12 @@ public final class StatementCounter extends TruffleInstrument {
 			}
 			@Override public void onContextCreated(TruffleContext context) { publish(context, "onContextCreated"); }
 			@Override public void onLanguageContextCreated(TruffleContext context, LanguageInfo language) {}
-			@Override public void onLanguageContextInitialized(TruffleContext context, LanguageInfo language) { publish(context, "onLanguageContextInitialized"); }
+			@Override public void onLanguageContextInitialized(TruffleContext context, LanguageInfo language) {
+				publish(context, "onLanguageContextInitialized");
+				if ("js".equals(language.getId()) && jsCounting.compareAndSet(false, true)) {
+					countJs(env, language);
+				}
+			}
 			@Override public void onLanguageContextFinalized(TruffleContext context, LanguageInfo language) {}
 			@Override public void onLanguageContextDisposed(TruffleContext context, LanguageInfo language) {}
 			@Override public void onContextClosed(TruffleContext context) {}
