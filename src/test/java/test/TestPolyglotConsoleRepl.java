@@ -197,4 +197,41 @@ public class TestPolyglotConsoleRepl {
 			Assert.assertTrue(c.execute("big").ops <= 3);
 		}
 	}
+
+	/**
+	 * Rejouees dans une nouvelle console avec leurs graines, les lignes retirent les memes nombres :
+	 * c'est ce qui rend ses variables a une console qui a perdu sa session.
+	 */
+	@Test
+	public void seedReplaysRandom() throws Exception {
+		String[][] lines = {
+			{ "js", "function f() { return Math.random() }", "[Math.random(), f(), [1, 2, 3, 4, 5].sort(() => Math.random() - 0.5)]" },
+			{ "ts", "function f(): number { return Math.random() }", "[Math.random(), f()]" },
+			{ "python", "import random", "[random.random(), random.randint(0, 10**6), random.sample(range(10), 5)]" },
+		};
+		for (String[] l : lines) {
+			String first = replay(l, 7, 8), again = replay(l, 7, 8), other = replay(l, 7, 9);
+			Assert.assertEquals(l[0], first, again);
+			Assert.assertNotEquals(l[0], first, other);
+		}
+	}
+
+	private static String replay(String[] l, long seed1, long seed2) throws Exception {
+		try (PolyglotConsole c = new PolyglotConsole(l[0], new Logs())) {
+			c.execute(l[1], seed1);
+			return c.execute(l[2], seed2).display;
+		}
+	}
+
+	/** Remettre le hasard sur la graine n'est pas le code du joueur : la ligne n'en coute pas plus. */
+	@Test
+	public void seedIsNotCharged() throws Exception {
+		for (String language : new String[] { "js", "python" }) {
+			try (PolyglotConsole c = new PolyglotConsole(language, new Logs())) {
+				c.execute("1");
+				long plain = c.execute("1").ops;
+				Assert.assertEquals(language, plain, c.execute("1", 42L).ops);
+			}
+		}
+	}
 }

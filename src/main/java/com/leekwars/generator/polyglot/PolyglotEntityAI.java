@@ -993,12 +993,16 @@ public class PolyglotEntityAI extends EntityAI {
 		return context.eval(languageId, flatSource(source)); // Python (et autres) : re-eval brut
 	}
 
+	// Math.random tire dans le binding hote __lw_random, capture puis retire du global : le joueur ne
+	// voit que Math.random. Repris par la console (PolyglotConsole), qui garde l'horloge reelle.
+	static final String JS_RANDOM_GUARD =
+		"(function(r){Object.defineProperty(Math,'random',{value:function(){return r();},writable:false,configurable:false});})(globalThis.__lw_random);"
+		+ "try{delete globalThis.__lw_random;}catch(e){}";
+
 	// RNG seede + gele (non reassignable) + horloge murale fixe. Sinon une IA pourrait reintroduire
 	// du non-determinisme (Math.random reassigne, new Date(), Date.now), cassant la reproductibilite.
 	private static final String JS_DETERMINISM_GUARD =
-		// Le binding hote est capture puis retire du global : le joueur ne voit que Math.random.
-		"(function(r){Object.defineProperty(Math,'random',{value:function(){return r();},writable:false,configurable:false});})(globalThis.__lw_random);"
-		+ "try{delete globalThis.__lw_random;}catch(e){}"
+		JS_RANDOM_GUARD
 		+ "(function(){var F=0;var D=Date;var L=function(){if(arguments.length===0)return new D(F);return new D(...arguments);};"
 		+ "L.now=function(){return F;};L.parse=D.parse;L.UTC=D.UTC;L.prototype=D.prototype;"
 		// On scelle aussi D.prototype.constructor -> L : sinon (new Date()).constructor et Date.prototype.constructor

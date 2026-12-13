@@ -1,5 +1,6 @@
 package com.leekwars.generator.polyglot;
 
+import java.util.Random;
 import java.util.concurrent.ScheduledFuture;
 
 import org.graalvm.polyglot.Context;
@@ -65,6 +66,9 @@ public class PolyglotConsole implements AutoCloseable {
 	private final PolyglotSandbox sandbox;
 	private final Context context;
 	private final Value counter; // compteur de statements deterministe, ou null (retombe sur 0 op)
+	// Hasard de Math.random (JS) : remis sur la graine de chaque ligne qui en donne une, comme
+	// random en Python (__lw_seed). Rejouee avec sa graine, une ligne retire les memes nombres.
+	private final Random random = new Random();
 	private int sourceCounter = 0;
 
 	public PolyglotConsole(String language, LogSink sink) {
@@ -109,6 +113,8 @@ public class PolyglotConsole implements AutoCloseable {
 		bindings.putMember("__lw_err", (ProxyExecutable) args -> { sink.log(3, joinArg(args)); return null; });
 		// Source de prelude : non comptee par l'instrument (cf PolyglotEntityAI.preludeSource).
 		if ("js".equals(languageId)) {
+			bindings.putMember("__lw_random", (ProxyExecutable) args -> random.nextDouble());
+			context.eval(PolyglotEntityAI.preludeSource("js", "console-random", PolyglotEntityAI.JS_RANDOM_GUARD));
 			context.eval(PolyglotEntityAI.preludeSource("js", "console-setup", JS_SETUP));
 		} else {
 			context.eval(PolyglotEntityAI.preludeSource("python", "console-setup", PY_SETUP));
@@ -131,7 +137,15 @@ public class PolyglotConsole implements AutoCloseable {
 	 * @throws ConsoleException erreur de transpilation (TS), de compilation ou d'execution
 	 */
 	public Result execute(String code) throws ConsoleException {
-		return execute(code, false);
+		return execute(code, null, false);
+	}
+
+	/**
+	 * Idem, le hasard (Math.random en JS, random en Python) remis d'abord sur {@code seed} s'il est
+	 * donne : la console rejoue ainsi une ligne avec les memes tirages.
+	 */
+	public Result execute(String code, Long seed) throws ConsoleException {
+		return execute(code, seed, false);
 	}
 
 	/**
@@ -142,10 +156,10 @@ public class PolyglotConsole implements AutoCloseable {
 	 * la console refuse plus d'une instruction (« multiple statements found »).
 	 */
 	public Result executeBlock(String code) throws ConsoleException {
-		return execute(code, true);
+		return execute(code, null, true);
 	}
 
-	private Result execute(String code, boolean block) throws ConsoleException {
+	private Result execute(String code, Long seed, boolean block) throws ConsoleException {
 		String source = code;
 		if (typescript) {
 			TypeScriptTranspiler.Result tr = TypeScriptTranspiler.transpile(code, "console.ts");
@@ -155,6 +169,7 @@ public class PolyglotConsole implements AutoCloseable {
 			source = tr.js;
 		}
 
+		if (seed != null) seed(seed); // avant le compteur et les limites : pas le code du joueur
 		long before = readCounter();
 		final Context running = context;
 		ScheduledFuture<?> deadline = PolyglotSandbox.scheduleDeadline(
@@ -194,6 +209,14 @@ public class PolyglotConsole implements AutoCloseable {
 			throw new ConsoleException("Execution interrupted (memory limit)", readCounter() - before);
 		} finally {
 			deadline.cancel(false);
+		}
+	}
+
+	private void seed(long seed) {
+		if ("js".equals(languageId)) {
+			random.setSeed(seed);
+		} else {
+			context.getBindings("python").getMember("__lw_seed").execute(seed);
 		}
 	}
 
@@ -304,5 +327,9 @@ public class PolyglotConsole implements AutoCloseable {
 		+ "    return __lw_NO if v is None else v\n"
 		+ "def __lw_print(*a, sep=' ', end='\\n', file=None, flush=False):\n"
 		+ "    __lw_log(sep.join(str(_x) for _x in a))\n"
-		+ "__lw_b.print = __lw_print\n";
+		+ "__lw_b.print = __lw_print\n"
+		// Graine d'une ligne (execute avec graine) : le random du joueur, module partage par import.
+		+ "def __lw_seed(s):\n"
+		+ "    import random\n"
+		+ "    random.seed(s)\n";
 }
