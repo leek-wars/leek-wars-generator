@@ -27,9 +27,8 @@ import leekscript.compiler.LeekScript;
  * <p>Lecture des colonnes :
  * <ul>
  * <li><b>ops</b> : ce que le moteur FACTURE au poireau (getOperations). Guest = evenements
- *     comptes par l'instrument * opsFactor (5.0 en Python, 0.6 en JS) ; LeekScript = ses ops natives.</li>
- * <li><b>brut</b> : le compte d'evenements guest AVANT facteur (statements en Python,
- *     statements + expressions en JS).</li>
+ *     comptes (par GraalPy en Python, par l'instrument en JS) * opsFactor (1.0 en Python, 0.6 en JS) ; LeekScript = ses ops natives.</li>
+ * <li><b>brut</b> : le compte d'evenements guest AVANT facteur (statements + expressions dans les deux langages).</li>
  * <li><b>ms</b> : mediane / min de {@value #RUNS} executions apres WARMUP tours de chauffe ;
  *     la courbe tour 1 -&gt; tour 2 -&gt; a chaud est imprimee a part.</li>
  * </ul>
@@ -60,7 +59,7 @@ public class TestBenchLanguages extends FightTestBase {
 
 	/** Facteur de calibration applique par PolyglotEntityAI.opsFactor : ops facturees = brut * facteur. */
 	private double opsFactor() {
-		return "js".equals(lang) ? 0.6 : 5.0;
+		return "js".equals(lang) ? 0.6 : 1.0;
 	}
 
 	// ---------------------------------------------------------------- sources guest

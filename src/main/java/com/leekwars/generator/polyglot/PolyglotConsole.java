@@ -89,6 +89,15 @@ public class PolyglotConsole implements AutoCloseable {
 		this.sandbox = new PolyglotSandbox(statementLimit, languageId);
 		this.context = sandbox.createContext(languageId);
 		this.counter = PolyglotSandbox.statementCounterBinding(context);
+		if (counter != null && "python".equals(languageId)) {
+			// GraalPy compte lui-meme le code Python, dans le compteur qu'on lui confie
+			try {
+				PolyglotEntityAI.connectPythonOperations(context, counter);
+			} catch (RuntimeException refused) {
+				close();
+				throw refused;
+			}
+		}
 		installConsole(sink);
 	}
 

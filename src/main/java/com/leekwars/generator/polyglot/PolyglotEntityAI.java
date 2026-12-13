@@ -2319,15 +2319,28 @@ public class PolyglotEntityAI extends EntityAI {
 	private void handOperationsToPython() {
 		weakrefCallbacks = null;
 		try {
-			Value taken = evalPrelude("operations-handover", PY_OPERATIONS_HANDOVER);
-			Value connect = taken.getArrayElement(0);
-			if (connect.canExecute()) {
-				connect.execute(statementCounter);
-				// Sans le lanceur (image anterieure), les rappels partent au passage du GC, comptes dans le tour
-				Value callbacks = taken.getArrayElement(1);
-				weakrefCallbacks = callbacks.canExecute() ? callbacks : null;
-			}
-		} catch (Exception ignore) {}
+			weakrefCallbacks = connectPythonOperations(context, statementCounter);
+		} catch (IllegalStateException refused) {
+			// Image et generateur desaccordes : une seule erreur serveur, l'IA ne rejoue plus
+			disable(": " + refused.getMessage());
+			throw refused;
+		}
+	}
+
+	/**
+	 * Confie le compteur d'operations a GraalPy et retire du module les fonctions de l'hote (le joueur
+	 * debrancherait son compteur). Depuis combined-18, le code Python n'est compte que par GraalPy, dans ce
+	 * compteur (l'instrument ne le voit plus) : refuse, il leve, l'IA tournerait sans limite. Rend le lanceur des
+	 * rappels de weakref, ou null (image anterieure : les rappels partent au passage du GC, comptes dans le tour).
+	 */
+	static Value connectPythonOperations(Context context, Value counter) {
+		Value taken = context.eval(preludeSource("python", "operations-handover", PY_OPERATIONS_HANDOVER));
+		Value connect = taken.getArrayElement(0);
+		if (!connect.canExecute() || !connect.execute(counter).asBoolean()) {
+			throw new IllegalStateException("GraalPy refuse le compteur d'operations");
+		}
+		Value callbacks = taken.getArrayElement(1);
+		return callbacks.canExecute() ? callbacks : null;
 	}
 
 	private static final String PY_OPERATIONS_HANDOVER =
