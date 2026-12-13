@@ -2329,7 +2329,7 @@ public class PolyglotEntityAI extends EntityAI {
 
 	/**
 	 * Confie le compteur d'operations a GraalPy et retire du module les fonctions de l'hote (le joueur
-	 * debrancherait son compteur). Depuis combined-18, le code Python n'est compte que par GraalPy, dans ce
+	 * debrancherait son compteur). Depuis combined-19, le code Python n'est compte que par GraalPy, dans ce
 	 * compteur (l'instrument ne le voit plus) : refuse, il leve, l'IA tournerait sans limite. Rend le lanceur des
 	 * rappels de weakref, ou null (image anterieure : les rappels partent au passage du GC, comptes dans le tour).
 	 */
