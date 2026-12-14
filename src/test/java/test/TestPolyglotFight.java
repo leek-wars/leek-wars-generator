@@ -234,7 +234,8 @@ public class TestPolyglotFight extends FightTestBase {
 			}
 		});
 		attachJsAI(leek1, "function turn() { Fight.me.moveToward(Fight.getNearestEnemy()); }");
-		attachJsAI(leek2, "function turn() { Fight.me.moveToward(Fight.getNearestEnemy()); }");
+		// Contexte construit pendant beforeFight() : compté au 1er tour, comme ses opérations
+		attachJsAI(leek2, "var n = 0; function beforeFight() { n = 1; } function turn() { Fight.me.moveToward(Fight.getNearestEnemy()); }");
 		runFight();
 
 		Assert.assertEquals(2, turns.size());

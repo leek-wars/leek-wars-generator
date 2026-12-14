@@ -232,6 +232,8 @@ public class EntityAI extends AI {
 	protected long mIARunTime = 0;
 	/** Part des tours passée à démarrer l'environnement d'exécution de l'IA (contexte polyglot), en ns. */
 	protected long startupNanos = 0;
+	/** Temps de beforeFight(), compté avec le 1er tour comme ses opérations, en ns. */
+	private long beforeFightNanos = 0;
 	protected long mIACpuRunTime = 0;
 
 	protected String ai_name = "";
@@ -564,6 +566,13 @@ public class EntityAI extends AI {
 		return mIARunTime;
 	}
 
+	/** Temps de beforeFight() pas encore compté dans un tour, en ns, puis remis à zéro. */
+	public long takeBeforeFightNanos() {
+		long nanos = beforeFightNanos;
+		beforeFightNanos = 0;
+		return nanos;
+	}
+
 	/** Temps de démarrage accumulé depuis la dernière lecture, en ns, puis remis à zéro. */
 	public long takeStartupNanos() {
 		long nanos = startupNanos;
@@ -863,6 +872,9 @@ public class EntityAI extends AI {
 			turnCounterStarted = phase == HookPhase.BEFORE_FIGHT && hooksRun.contains(name);
 			long endTime = System.nanoTime();
 			mIARunTime += (endTime - startTime);
+			if (phase == HookPhase.BEFORE_FIGHT) {
+				beforeFightNanos += endTime - startTime;
+			}
 		}
 	}
 

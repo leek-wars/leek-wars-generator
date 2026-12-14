@@ -809,6 +809,19 @@ public class PolyglotEntityAI extends EntityAI {
 		return usedHeapBytes / BYTES_PER_RAM_UNIT;
 	}
 
+	/** ensureContext, dont la construction (pont, preludes) est un cout fixe mesure a part du temps du code. */
+	private void ensureContextTimed() {
+		if (context != null) {
+			return;
+		}
+		long setupStart = System.nanoTime();
+		try {
+			ensureContext();
+		} finally {
+			startupNanos += System.nanoTime() - setupStart;
+		}
+	}
+
 	private void ensureContext() {
 		if (context != null) {
 			return;
@@ -1645,15 +1658,7 @@ public class PolyglotEntityAI extends EntityAI {
 		// remontait BRUTE jusqu'a EntityAI -> combat plante + rapport d'erreur serveur, pour une erreur
 		// qui appartient au joueur. On la traduit ici comme n'importe quelle limite atteinte en cours de tour.
 		try {
-			if (context == null) {
-				// Demarrage du contexte (pont, preludes) : un cout fixe, mesure a part du temps du code
-				long setupStart = System.nanoTime();
-				try {
-					ensureContext();
-				} finally {
-					startupNanos += System.nanoTime() - setupStart;
-				}
-			}
+			ensureContextTimed();
 			// Compteur remis a zero a chaque tour, avec le budget et les ops hote : 0 (reset par runTurn), ou ce
 			// qu'a consomme beforeFight() au tour 1
 			beginCounterTurn();
@@ -1883,7 +1888,7 @@ public class PolyglotEntityAI extends EntityAI {
 		markTurnStart();
 		// Setup faillible (construction du contexte, cf runIA) : une saturation RAM ici appartient au joueur.
 		try {
-			ensureContext();
+			ensureContextTimed();
 			beginCounterTurn();
 			context.resetLimits();
 		} catch (PolyglotException e) {

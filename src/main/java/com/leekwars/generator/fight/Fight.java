@@ -430,10 +430,11 @@ public class Fight {
 					// System.out.println("Run " + current.getName() + " ai...");
 					long startTime = System.nanoTime();
 					ai.runTurn(state.getOrder().getTurn());
-					long endTime = System.nanoTime();
+					// beforeFight() compte dans le 1er tour, son temps comme ses opérations
+					long time = System.nanoTime() - startTime + ai.takeBeforeFightNanos();
 
-					state.statistics.addTimes(current, endTime - startTime, ai.operations(), ai.takeStartupNanos());
-					executionTime += endTime - startTime;
+					state.statistics.addTimes(current, time, ai.operations(), ai.takeStartupNanos());
+					executionTime += time;
 					current.addOperations(ai.operations());
 				} else if (current.isAIEquipped()) {
 					// IA invalide : plantage (sans IA équipée, resolve a déjà averti et le tour passe)
