@@ -104,6 +104,10 @@ public class Main {
 			return;
 		}
 		Log.enable(command.verbose());
+		// Lancé sans le manifeste (-cp) : le runtime LeekScript n'a pas jdk.internal.vm, autant le dire tout de suite
+		if (!command.analyze() && !Object.class.getModule().isExported("jdk.internal.vm", Main.class.getModule())) {
+			System.err.println("Warning: jdk.internal.vm is not exported, some LeekScript features will fail. Run with java -jar generator.jar or add --add-exports java.base/jdk.internal.vm=ALL-UNNAMED");
+		}
 		System.exit(run(command));
 	}
 

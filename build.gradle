@@ -22,6 +22,8 @@ test {
 	// Une exception rattrapee sur un chemin chaud coute alors des microsecondes, que l'option par
 	// defaut de la JVM masquerait aux tests et aux bancs.
 	jvmArgs '-XX:-OmitStackTraceInFastThrow'
+	// Comme le manifeste : le runtime LeekScript a accès à jdk.internal.vm
+	jvmArgs '--add-exports', 'java.base/jdk.internal.vm=ALL-UNNAMED'
 	// Forward -Dleak.fights (et autres -D de diagnostic) au JVM de test forke.
 	systemProperties System.getProperties().findAll { k, v -> k.startsWith("leak.") }
 }
@@ -122,7 +124,9 @@ jar {
 		// invalid Uber JAR configuration") -> tout combat polyglot (IA JS/Python) plante en
 		// `java -jar`. La tache jar ne propage pas l'attribut, on le pose explicitement.
 		attributes "Main-Class": "com.leekwars.Main",
-		           "Multi-Release": "true"
+		           "Multi-Release": "true",
+		           // Accès du runtime LeekScript à jdk.internal.vm (java -jar)
+		           "Add-Exports": "java.base/jdk.internal.vm"
 	}
 	from {
 		fatJarDeps().collect { it.isDirectory() ? it : zipTree(it) }
