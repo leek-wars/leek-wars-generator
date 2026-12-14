@@ -1645,7 +1645,15 @@ public class PolyglotEntityAI extends EntityAI {
 		// remontait BRUTE jusqu'a EntityAI -> combat plante + rapport d'erreur serveur, pour une erreur
 		// qui appartient au joueur. On la traduit ici comme n'importe quelle limite atteinte en cours de tour.
 		try {
-			ensureContext();
+			if (context == null) {
+				// Demarrage du contexte (pont, preludes) : un cout fixe, mesure a part du temps du code
+				long setupStart = System.nanoTime();
+				try {
+					ensureContext();
+				} finally {
+					startupNanos += System.nanoTime() - setupStart;
+				}
+			}
 			// Compteur remis a zero a chaque tour, avec le budget et les ops hote : 0 (reset par runTurn), ou ce
 			// qu'a consomme beforeFight() au tour 1
 			beginCounterTurn();

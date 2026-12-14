@@ -432,7 +432,7 @@ public class Fight {
 					ai.runTurn(state.getOrder().getTurn());
 					long endTime = System.nanoTime();
 
-					state.statistics.addTimes(current, endTime - startTime, ai.operations());
+					state.statistics.addTimes(current, endTime - startTime, ai.operations(), ai.takeStartupNanos());
 					executionTime += endTime - startTime;
 					current.addOperations(ai.operations());
 				} else if (current.isAIEquipped()) {

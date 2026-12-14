@@ -222,6 +222,32 @@ public class TestPolyglotFight extends FightTestBase {
 		Assert.assertTrue("turn() doit s'etre execute sur plusieurs tours (static persistante), recu: " + turns, turns > 1);
 	}
 
+	@Test
+	public void leDemarrageDuContexteEstMesureAuPremierTourSeulement() throws Exception {
+		// Par entité : [temps, démarrage] de chaque tour
+		var turns = new java.util.HashMap<Integer, java.util.List<long[]>>();
+		fight.setStatisticsManager(new com.leekwars.generator.test.LocalTrophyManager() {
+			@Override
+			public void addTimes(Entity entity, long time, long operations, long startup) {
+				turns.computeIfAbsent(entity.getFId(), k -> new java.util.ArrayList<>()).add(new long[] { time, startup });
+				super.addTimes(entity, time, operations, startup);
+			}
+		});
+		attachJsAI(leek1, "function turn() { Fight.me.moveToward(Fight.getNearestEnemy()); }");
+		attachJsAI(leek2, "function turn() { Fight.me.moveToward(Fight.getNearestEnemy()); }");
+		runFight();
+
+		Assert.assertEquals(2, turns.size());
+		for (var list : turns.values()) {
+			Assert.assertTrue(list.size() > 1);
+			Assert.assertTrue("démarrage au 1er tour", list.get(0)[1] > 0);
+			Assert.assertTrue("compris dans le tour", list.get(0)[1] <= list.get(0)[0]);
+			for (int i = 1; i < list.size(); i++) {
+				Assert.assertEquals("tour " + (i + 1), 0, list.get(i)[1]);
+			}
+		}
+	}
+
 	/** Attache une IA JS a un poireau via un AIFile dont le chemin se termine par .js. */
 	private void attachJsAI(Leek leek, String code) {
 		AIFile file = new AIFile("polyglot_test_" + System.nanoTime() + ".js", code,

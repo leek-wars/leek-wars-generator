@@ -41,6 +41,10 @@ public interface StatisticsManager {
 	public void critical(Entity launcher);
 	public void endFight(Collection<Entity> values);
 	public void addTimes(Entity current, long time, long operations);
+	/** Un tour d'IA dont {@code startup} ns (inclus dans {@code time}) ont servi à démarrer son environnement d'exécution. */
+	public default void addTimes(Entity current, long time, long operations, long startup) {
+		addTimes(current, time, operations);
+	}
 	public void move(Entity mover, Entity entity, Cell start, List<Cell> path);
 	public void resurrect(Entity caster, Entity target);
 	public Map<Integer, Long> getOperationsByEntity();

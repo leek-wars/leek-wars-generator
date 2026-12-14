@@ -230,6 +230,8 @@ public class EntityAI extends AI {
 	protected final static boolean LOG_IA = true;
 
 	protected long mIARunTime = 0;
+	/** Part des tours passée à démarrer l'environnement d'exécution de l'IA (contexte polyglot), en ns. */
+	protected long startupNanos = 0;
 	protected long mIACpuRunTime = 0;
 
 	protected String ai_name = "";
@@ -560,6 +562,13 @@ public class EntityAI extends AI {
 
 	public long getIARunTime() {
 		return mIARunTime;
+	}
+
+	/** Temps de démarrage accumulé depuis la dernière lecture, en ns, puis remis à zéro. */
+	public long takeStartupNanos() {
+		long nanos = startupNanos;
+		startupNanos = 0;
+		return nanos;
 	}
 
 	public long getIACpuRunTime() {
