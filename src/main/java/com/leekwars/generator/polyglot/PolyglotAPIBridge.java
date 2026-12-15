@@ -262,7 +262,8 @@ public class PolyglotAPIBridge {
 				if (cost > 0) {
 					ai.ops(cost);
 				}
-				Object result = TypeMarshaller.toGuest(m.invoke(null, callArgs), python);
+				Object raw = m.invoke(null, callArgs);
+				Object result = python && ai instanceof PolyglotEntityAI p ? p.toPythonResult(raw) : TypeMarshaller.toGuest(raw, python);
 				done = true;
 				return result;
 			} catch (LeekRunException e) {
