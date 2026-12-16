@@ -253,6 +253,7 @@ public class PolyglotEntityAI extends EntityAI {
 	private long ownNanos;                     // temps de calcul de l'IA dans ses tours et hooks finis
 	/** Image isolate sans la mesure du tas, signalee une fois par processus (cf ensureContext). */
 	private static final AtomicBoolean HEAP_BINDING_MISSING_LOGGED = new AtomicBoolean();
+	private static final AtomicBoolean JS_COPIES_UNBILLED_LOGGED = new AtomicBoolean();
 	// Fonction guest __lw_flush (accumulateur de facturation des builtins/natifs), capturee a la
 	// construction du contexte et retiree du scope guest : l'hote la joue en fin de tour.
 	private Value chargeFlush;
@@ -908,6 +909,9 @@ public class PolyglotEntityAI extends EntityAI {
 			}
 			if (statementCounter != null) {
 				installGuestGetOperations(reader);
+			}
+			if ("js".equals(languageId)) {
+				connectJsOperations();
 			}
 			sweepInternalNames();
 		} catch (Throwable t) {
@@ -2406,6 +2410,24 @@ public class PolyglotEntityAI extends EntityAI {
 			statementCounter = null;
 		}
 	}
+
+	/**
+	 * Confie le compteur d'operations a GraalJS (Graal.lwSetOperations, image combined-23) : ses copies
+	 * natives (spread, restes, Map/Set construits d'un iterable, Object.keys/values/entries/assign...) y
+	 * ajoutent leurs elements. La fonction est retiree du global dans tous les cas, avant le code du
+	 * joueur.
+	 */
+	private void connectJsOperations() {
+		// Echelle : l'instrument multiplie son compte par opsFactor ; une copie doit couter comme un builtin
+		boolean connected = evalPrelude("operations-handover", JS_OPERATIONS_HANDOVER).execute(statementCounter, builtinOpsFactor / opsFactor).asBoolean();
+		if (!connected && statementCounter != null && JS_COPIES_UNBILLED_LOGGED.compareAndSet(false, true)) {
+			Log.w("PolyglotEntityAI", "Image isolate sans Graal.lwSetOperations : copies natives JS non facturees");
+		}
+	}
+
+	private static final String JS_OPERATIONS_HANDOVER =
+		"(function(c,k){var g=globalThis.Graal,f=g&&g.lwSetOperations;if(typeof f!=='function')return false;"
+		+ "delete g.lwSetOperations;return f(c,k);})";
 
 	/**
 	 * Confie a GraalPy le compteur de l'instrument (combined-11) : il y ajoute les elements que ses

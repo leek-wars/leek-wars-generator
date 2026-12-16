@@ -95,6 +95,46 @@ public class TestPolyglotNativeOps extends FightTestBase {
 	}
 
 	@Test
+	public void jsCollectionCopiesAreCharged() throws Exception {
+		// Copies d'une collection entiere : 1 operation par element, comme Array.from (ob : jsOps garde o pour lui)
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox("js")) {
+			String setup = "var a = []; for (var k = 0; k < 20000; k++) a.push(k); var m = new Map(); var st = new Set(a);"
+				+ " for (var k = 0; k < 20000; k++) m.set(k, k); var ob = {}; for (var k = 0; k < 20000; k++) ob['k' + k] = k;"
+				+ " class M2 extends Map { get size() { return 0; } }";
+			assertTrue("new Map", jsOps(sb, setup, "new Map(m)") >= 20_000);
+			assertTrue("new Map (sous-classe a size redefini)", jsOps(sb, setup, "new M2(m)") >= 20_000);
+			assertTrue("new Set", jsOps(sb, setup, "new Set(a)") >= 20_000);
+			assertTrue("Object.keys", jsOps(sb, setup, "Object.keys(ob)") >= 20_000);
+			assertTrue("Object.entries", jsOps(sb, setup, "Object.entries(ob)") >= 20_000);
+			assertTrue("Object.fromEntries", jsOps(sb, setup, "Object.fromEntries(m)") >= 20_000);
+			assertTrue("Object.assign", jsOps(sb, setup, "Object.assign({}, ob)") >= 20_000);
+			assertTrue("[...a]", jsOps(sb, setup, "[...a]") >= 20_000);
+			assertTrue("[...st]", jsOps(sb, setup, "[...st]") >= 20_000);
+			// f(...a) : GraalJS borne le nombre d'arguments d'un appel (~65 000)
+			assertTrue("f(...a)", jsOps(sb, setup + " var h = a.slice(0, 20000);", "Math.max(...h)") >= 20_000);
+			assertTrue("{...o}", jsOps(sb, setup, "({...ob})") >= 20_000);
+			assertTrue("reste de tableau", jsOps(sb, setup, "var [x, ...r] = a") >= 20_000);
+			assertTrue("reste d'objet", jsOps(sb, setup, "var {k0, ...r} = ob") >= 20_000);
+			// Elements parcourus, pas taille du resultat : doublons, cles symboles, limite d'arguments
+			String more = setup + " var dup = []; for (var k = 0; k < 20000; k++) dup.push([1, k]); var str = 'a'.repeat(20000);"
+				+ " var sym = {}; for (var k = 0; k < 20000; k++) sym[Symbol()] = k; var objs = []; for (var k = 0; k < 20000; k++) objs.push({});"
+				+ " var big = new Array(100000).fill(0);";
+			assertTrue("new Map (doublons)", jsOps(sb, more, "new Map(dup)") >= 20_000);
+			assertTrue("new Set (chaine)", jsOps(sb, more, "new Set(str)") >= 20_000);
+			assertTrue("Object.fromEntries (doublons)", jsOps(sb, more, "Object.fromEntries(dup)") >= 20_000);
+			assertTrue("Object.assign (symboles)", jsOps(sb, more, "Object.assign({}, sym)") >= 20_000);
+			assertTrue("Reflect.ownKeys", jsOps(sb, more, "Reflect.ownKeys(ob)") >= 20_000);
+			assertTrue("Object.getOwnPropertyDescriptors", jsOps(sb, more, "Object.getOwnPropertyDescriptors(ob)") >= 20_000);
+			assertTrue("new WeakSet", jsOps(sb, more, "new WeakSet(objs)") >= 20_000);
+			assertTrue("f(...big) au-dela de la limite", jsOps(sb, more, "try { Math.max(...big); } catch (e) {}") >= 20_000);
+			// Une Map vide et un Set sans source ne coutent rien de plus
+			assertTrue("new Map()", jsOps(sb, setup, "new Map()") < 100);
+			assertTrue("instanceof", ((Boolean) ai(sb, "js", "function turn(){ return new Map() instanceof Map && new Set([1]).constructor === Set; }").runIA()));
+		}
+	}
+
+	@Test
 	public void jsNativesThatCopyOrAllocateAreCharged() throws Exception {
 		initFightOnly();
 		try (PolyglotSandbox sb = new PolyglotSandbox("js")) {
