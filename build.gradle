@@ -189,3 +189,13 @@ dependencies {
 	implementation 'org.graalvm.truffle:truffle-api:25.1.3'
 	annotationProcessor 'org.graalvm.truffle:truffle-dsl-processor:25.1.3'
 }
+
+// Banc de performance du dépôt leekscript (benchmark/bench.py) : ses programmes JavaScript et Python tournent
+// comme des IA de joueur par test.ProgramBench, lancé avec le classpath des tests écrit ici
+tasks.register('benchClasspath') {
+	dependsOn 'testClasses'
+	def out = layout.buildDirectory.file('bench-classpath.txt')
+	def classpath = sourceSets.test.runtimeClasspath
+	outputs.file out
+	doLast { out.get().asFile.text = classpath.asPath }
+}
