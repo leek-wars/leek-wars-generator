@@ -40,11 +40,14 @@ jobs:
       with:
         repository: ${{ inputs.leekscript-ref && 'leek-wars/leek-wars-generator' || github.repository }}
     # Leekscript master et pas le commit épinglé du sous-module : le serveur compile les masters
-    # des deux dépôts.
+    # des deux dépôts. Dépôt privé (le public leek-wars/leekscript est figé, sans le LS5) :
+    # appelé par sa CI, le jeton de l'appelant suffit ; sinon le secret LEEKSCRIPT_READ_TOKEN
+    # (lecture seule), absent des PR de forks, dont ce job échoue donc ici.
     - uses: actions/checkout@v4
       with:
-        repository: leek-wars/leekscript
+        repository: 5pilow/leekscript-private
         ref: ${{ inputs.leekscript-ref || 'master' }}
+        token: ${{ inputs.leekscript-ref && github.token || secrets.LEEKSCRIPT_READ_TOKEN }}
         path: leekscript
     - name: Set up JDK 25
       uses: actions/setup-java@v4
