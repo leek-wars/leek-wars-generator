@@ -593,7 +593,7 @@ public class State {
 	 * n'agit une fois le drapeau capturé : le combat s'arrête là, au milieu du tour.
 	 */
 	private boolean canAct(Entity entity) {
-		if (flagCaptured()) return false;
+		if (isFlagCaptured()) return false;
 		if (order.current() == entity) return true;
 		return awakeningPlant == entity && !entity.isDead();
 	}
@@ -916,7 +916,7 @@ public class State {
 		if (flags.isEmpty()) return;
 		flagZones.clear();
 		Cell left = map.getCell((map.getHeight() / 2) * (map.getWidth() * 2 - 1) + 2);
-		Cell right = map.getCell(map.getNbCell() - 1 - left.getId());
+		Cell right = map.mirror(left);
 		Cell[] centers = { left, right };
 		for (int t = 0; t < 2; t++) {
 			List<Cell> zone = map.getCellsInZone(centers[t], FLAG_ZONE_RADIUS);
@@ -927,21 +927,26 @@ public class State {
 	}
 
 	/** Capture du drapeau : un drapeau a été capturé, le combat est joué. */
-	private boolean flagCaptured() {
+	public boolean isFlagCaptured() {
 		return flagCapturedBy >= 0;
 	}
 
-	/** Un drapeau vient de s'arrêter sur une case : dans la zone de l'autre équipe, elle a gagné. */
-	private void checkFlagCapture(Entity entity, Entity capturer) {
-		if (flagCapturedBy >= 0 || entity.getType() != Entity.TYPE_FLAG) return;
-		Cell cell = entity.getCell();
-		for (int t = 0; t < flagZones.size(); t++) {
-			if (t != entity.getTeam() && flagZones.get(t).contains(cell)) {
-				flagCapturedBy = t;
-				actions.log(new ActionFlagCaptured(entity, t, capturer));
-				statistics.flagCaptured(entity, capturer);
-				return;
-			}
+	/** Le drapeau de l'équipe `team`, ou null hors Capture du drapeau (drapeaux créés dans l'ordre des équipes). */
+	public Entity getFlag(int team) {
+		return team >= 0 && team < flags.size() ? flags.get(team) : null;
+	}
+
+	/**
+	 * Un drapeau vient d'être déplacé par `capturer` (Flag.onMoved : glissade ou permutation) :
+	 * arrêté dans la zone de l'autre équipe, elle a gagné.
+	 */
+	public void flagMoved(Entity flag, Entity capturer) {
+		if (isFlagCaptured()) return;
+		int team = 1 - flag.getTeam();
+		if (getFlagZone(team).contains(flag.getCell())) {
+			flagCapturedBy = team;
+			actions.log(new ActionFlagCaptured(flag, team, capturer));
+			statistics.flagCaptured(flag, capturer);
 		}
 	}
 
@@ -985,7 +990,7 @@ public class State {
 
 		// Capture du drapeau : la capture finit le combat, sinon il dure tant que deux équipes
 		// ont un poireau en vie (une équipe entièrement morte au même instant a perdu)
-		if (type == TYPE_CAPTURE_FLAG && flagCapturedBy >= 0) return true;
+		if (isFlagCaptured()) return true;
 
 		if (type == TYPE_CHEST_HUNT) {
 			// Chest hunt: finished when all chests are dead, or when no player is left to
@@ -1252,7 +1257,7 @@ public class State {
 
 		// Une entité amputée n'a plus de mains pour tenir une arme
 		if (entity.hasState(EntityState.AMPUTATED)) return false;
-		if (flagCaptured()) return false; // Drapeau capturé : le combat est fini
+		if (isFlagCaptured()) return false; // Drapeau capturé : le combat est fini
 
 		// 1 TP required
 		if (entity.getTP() <= 0) return false;
@@ -1391,7 +1396,7 @@ public class State {
 
 	public int moveEntity(Entity entity, List<Cell> path) {
 
-		if (flagCaptured()) return 0; // Drapeau capturé : le combat est fini
+		if (isFlagCaptured()) return 0; // Drapeau capturé : le combat est fini
 
 		if (entity.hasState(EntityState.STATIC)) return 0; // Static entity cannot move.
 		if (entity.hasState(EntityState.ROOTED)) return 0; // Rooted entity cannot move.
@@ -1485,7 +1490,6 @@ public class State {
 			entity.onMoved(caster);
 
 			checkPlantTriggersAlong(entity, start, entity.getCell());
-			checkFlagCapture(entity, caster);
 		}
 	}
 
@@ -1513,7 +1517,6 @@ public class State {
 		// peut donc atterrir dans la zone d'une autre et la réveiller.
 		checkPlantTriggers(caster, start, caster.getCell());
 		checkPlantTriggers(target, end, target.getCell());
-		checkFlagCapture(target, caster);
 	}
 
 	public int summonEntity(Entity caster, Cell target, Chip template) {

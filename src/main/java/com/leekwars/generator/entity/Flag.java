@@ -9,8 +9,9 @@ import com.leekwars.generator.state.Entity;
 /**
  * Drapeau d'une équipe, en Capture du drapeau. Il n'appartient à aucune équipe du combat (pas
  * d'IA, pas de tour, absent de getEnemies() et cie) : son équipe, getTeam(), n'est que celle
- * qui le possède. Invincible, il ignore tout effet sauf la permutation ; poussées, attractions
- * et repoussées ne passent pas par un effet, elles le déplacent directement.
+ * qui le possède. Invincible, il ignore tout effet sauf la permutation et l'état Dense
+ * (acceptsEffect) ; poussées, attractions et repoussées ne passent pas par un effet, elles le
+ * déplacent directement.
  */
 public class Flag extends Entity {
 
@@ -30,6 +31,12 @@ public class Flag extends Entity {
 	@Override
 	public void applyPermanentStates() {
 		addPermanentState(EntityState.INVINCIBLE);
+	}
+
+	/** Glissade ou permutation : la capture se décide là où le drapeau s'arrête. */
+	@Override
+	public void onMoved(Entity by) {
+		state.flagMoved(this, by);
 	}
 
 	@Override

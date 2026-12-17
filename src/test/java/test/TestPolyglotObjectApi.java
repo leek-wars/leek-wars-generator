@@ -16,6 +16,7 @@ import com.leekwars.generator.polyglot.PolyglotEntityAI;
 import com.leekwars.generator.polyglot.PolyglotSandbox;
 import com.leekwars.generator.polyglot.TypeMarshaller;
 import com.leekwars.generator.state.Entity;
+import com.leekwars.generator.state.State;
 
 import leekscript.compiler.AIFile;
 import leekscript.compiler.LeekScript;
@@ -250,12 +251,9 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	@Test
 	public void captureFlagApiInJsAndPython() throws Exception {
 		var state = fight.getState();
-		state.setType(com.leekwars.generator.state.State.TYPE_CAPTURE_FLAG);
+		state.setType(State.TYPE_CAPTURE_FLAG);
 		initFightOnly();
-		Entity enemyFlag = null, alliedFlag = null;
-		for (Entity flag : state.getFlags()) {
-			if (flag.getTeam() == leek1.getTeam()) alliedFlag = flag; else enemyFlag = flag;
-		}
+		Entity alliedFlag = state.getFlag(leek1.getTeam()), enemyFlag = state.getFlag(1 - leek1.getTeam());
 		Assert.assertNotNull(enemyFlag);
 		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
 			Assert.assertEquals((long) enemyFlag.getFId(), ((Number) eval(sb, "Fight.getEnemyFlag().id;")).longValue());

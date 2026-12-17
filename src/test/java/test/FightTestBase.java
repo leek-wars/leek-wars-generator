@@ -9,6 +9,7 @@ import org.junit.Before;
 import org.junit.Ignore;
 
 import com.leekwars.generator.ErrorManager;
+import com.leekwars.generator.chips.Chip;
 import com.leekwars.generator.Generator;
 import com.leekwars.generator.effect.Effect;
 import com.leekwars.generator.fight.Fight;
@@ -265,5 +266,12 @@ public abstract class FightTestBase {
 			+ "    }"
 			+ "  }"
 			+ "}";
+	}
+
+	/** Recharges initiales passées et assez de PT pour lancer la puce. */
+	protected static void readyToCast(Entity caster, Chip chip) {
+		for (int i = 0; i < 5; ++i) caster.applyCoolDown();
+		caster.setTP(chip.getCost());
+		caster.refillTP();
 	}
 }

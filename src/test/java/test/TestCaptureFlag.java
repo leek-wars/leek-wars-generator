@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 import tools.jackson.databind.JsonNode;
+import leekscript.compiler.exceptions.LeekCompilerException;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -63,19 +64,11 @@ public class TestCaptureFlag extends FightTestBase {
 	}
 
 	private Entity flagOf(int team) {
-		for (Entity flag : state.getFlags()) if (flag.getTeam() == team) return flag;
-		return null;
+		return state.getFlag(team);
 	}
 
 	private static Chip chip(FightConstants constant) {
 		return Chips.getChip(constant.getIntValue());
-	}
-
-	/** Recharges initiales passées et assez de PT pour lancer la puce. */
-	private static void readyToCast(Entity caster, Chip chip) {
-		for (int i = 0; i < 5; ++i) caster.applyCoolDown();
-		caster.setTP(chip.getCost());
-		caster.refillTP();
 	}
 
 	private Cell cell(Cell from, int[] d, int k) {
@@ -172,13 +165,12 @@ public class TestCaptureFlag extends FightTestBase {
 				Assert.assertEquals(target, flag.getCell());
 				caster.setMP(3);
 				Cell next = null;
-				for (int[] e : DIRECTIONS) {
-					Cell c = map.getCell(caster.getCell().getX() + e[0], caster.getCell().getY() + e[1]);
+				for (Cell c : map.getCellsAround(caster.getCell())) {
 					if (c != null && c.available(map)) { next = c; break; }
 				}
 				Assert.assertNotNull(next);
 				Cell before = caster.getCell();
-				Assert.assertEquals(0, state.moveEntity(caster, java.util.List.of(next)));
+				Assert.assertEquals(0, state.moveEntity(caster, List.of(next)));
 				Assert.assertEquals(before, caster.getCell());
 				return;
 			}
@@ -409,7 +401,7 @@ public class TestCaptureFlag extends FightTestBase {
 			try {
 				run(4, "return " + f + "();");
 				Assert.fail(f + " compile en v4");
-			} catch (leekscript.compiler.exceptions.LeekCompilerException expected) {
+			} catch (LeekCompilerException expected) {
 			}
 		}
 	}
@@ -446,7 +438,7 @@ public class TestCaptureFlag extends FightTestBase {
 		Assert.assertEquals("Personne n'a capturé : nul", -1, fight.getWinner());
 		// Chaque drapeau porte l'état Invincible, et garde son unique point de vie
 		for (Entity flag : state.getFlags()) {
-			Assert.assertTrue(flag.hasState(com.leekwars.generator.attack.EntityState.INVINCIBLE));
+			Assert.assertTrue(flag.hasState(EntityState.INVINCIBLE));
 			Assert.assertEquals(1, flag.getLife());
 		}
 	}

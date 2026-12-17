@@ -708,7 +708,7 @@ public class Map {
 	void placeMirroredObstacles(State state, int count) {
 		for (int i = 0; i < count / 2; i++) {
 			Cell c = getCell(state.getRandom().getInt(0, nb_cells - 1));
-			Cell mirror = c == null ? null : getCell(nb_cells - 1 - c.getId());
+			Cell mirror = c == null ? null : mirror(c);
 			int type = state.getRandom().getInt(0, 2);
 			if (c == null || mirror == null || c == mirror || !c.available(this) || !mirror.available(this)) continue;
 			c.setObstacle(type, 1);
@@ -723,8 +723,13 @@ public class Map {
 	public List<Cell> getCellsInZone(Cell center, int radius) {
 		List<Cell> zone = getCellsInCircle(center, radius);
 		zone.removeIf(c -> Pathfinding.getCaseDistance(c, center) > radius);
-		zone.sort(java.util.Comparator.comparingInt((Cell c) -> Pathfinding.getCaseDistance(c, center)).thenComparingInt(Cell::getId));
+		zone.sort(Comparator.comparingInt((Cell c) -> Pathfinding.getCaseDistance(c, center)).thenComparingInt(Cell::getId));
 		return zone;
+	}
+
+	/** Case symétrique de `cell` par rapport au centre de la carte (Capture du drapeau). */
+	public Cell mirror(Cell cell) {
+		return getCell(nb_cells - 1 - cell.getId());
 	}
 
 	/** Retire l'obstacle qui couvre `cell`, en entier s'il fait 2x2. */

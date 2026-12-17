@@ -628,12 +628,6 @@ public class TestFightEffects extends FightTestBase {
 	}
 
 	/** Recharges initiales passées (Téléportation, Inversion) et PT pour lancer `chip`. */
-	private static void readyToCast(Entity caster, Chip chip) {
-		for (int i = 0; i < 5; ++i) caster.applyCoolDown();
-		caster.setTP(chip.getCost());
-		caster.refillTP();
-	}
-
 	/** Première case libre où `caster` peut lancer `chip`. */
 	private Cell castableFreeCell(Entity caster, Chip chip) {
 		var map = fight.getState().getMap();

@@ -141,7 +141,7 @@ public class Fight {
 	public void log(Action log) {
 		// Capture du drapeau : le combat s'est arrêté à la capture, l'IA n'écrit plus rien
 		// (say, lama, show, erreurs) au rapport
-		if (state.getFlagCapturedBy() >= 0) return;
+		if (state.isFlagCaptured()) return;
 		state.getActions().log(log);
 	}
 
@@ -211,10 +211,10 @@ public class Fight {
 			if (entity.getType() != Entity.TYPE_FLAG) {
 				var ai = EntityAI.build(this.generator, (AIFile) entity.getAIFile(), entity, entity == testEntity);
 				entity.setAI(ai);
-				if (entity == testEntity) ((EntityAI) ai).setTest(testRun, testMaxRamPoints);
-				((EntityAI) ai).setFight(this);
-				((EntityAI) ai).init();
-				((EntityAI) ai).getRandom().seed(aiSeed(state.getSeed(), entity.getFId()));
+				if (entity == testEntity) ai.setTest(testRun, testMaxRamPoints);
+				ai.setFight(this);
+				ai.init();
+				ai.getRandom().seed(aiSeed(state.getSeed(), entity.getFId()));
 			}
 
 			// Check all entities characteristics
@@ -296,21 +296,13 @@ public class Fight {
 		}
 
 		if (state.getType() == State.TYPE_CAPTURE_FLAG) {
-			// Capture du drapeau : l'équipe qui a capturé, sinon la seule encore en vie ; au
-			// bout des tours, match nul, sans départage à la vie
-			if (state.getFlagCapturedBy() >= 0) {
+			// Capture du drapeau : l'équipe qui a capturé, sinon la seule encore en vie (boucle
+			// commune) ; au bout des tours, match nul, sans départage à la vie
+			if (state.isFlagCaptured()) {
 				mWinteam = state.getFlagCapturedBy();
 				return;
 			}
-			int alive = 0, last = -1;
-			for (int t = 0; t < state.getTeams().size(); ++t) {
-				if (!state.getTeams().get(t).isDead()) {
-					alive++;
-					last = t;
-				}
-			}
-			mWinteam = alive == 1 ? last : -1;
-			return;
+			drawCheckLife = false;
 		}
 
 		int alive = 0;

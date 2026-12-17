@@ -202,18 +202,15 @@ public class FightClass {
 	// drapeau adverse. Hors de ce mode : null et tableau vide.
 
 	public static Long getAlliedFlag(EntityAI ai) {
-		return flag(ai, true);
+		return flag(ai.getState().getFlag(ai.getEntity().getTeam()));
 	}
 
 	public static Long getEnemyFlag(EntityAI ai) {
-		return flag(ai, false);
+		return flag(ai.getState().getFlag(1 - ai.getEntity().getTeam()));
 	}
 
-	private static Long flag(EntityAI ai, boolean allied) {
-		for (var flag : ai.getState().getFlags()) {
-			if ((flag.getTeam() == ai.getEntity().getTeam()) == allied) return (long) flag.getFId();
-		}
-		return null;
+	private static Long flag(Entity flag) {
+		return flag == null ? null : (long) flag.getFId();
 	}
 
 	public static ArrayLeekValue getAlliedFlagZone(EntityAI ai) throws LeekRunException {

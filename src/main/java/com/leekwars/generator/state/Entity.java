@@ -1648,7 +1648,6 @@ public abstract class Entity {
 
 	}
 
-	// Effet ADD_STATE infini, irréductible, auto-appliqué.
 	/**
 	 * L'entité subit-elle cet effet (type, première valeur) lancé par une autre ? Oui pour toute
 	 * entité, sauf le drapeau de la Capture du drapeau. Une cible qui le refuse n'est pas comptée
@@ -1658,6 +1657,7 @@ public abstract class Entity {
 		return true;
 	}
 
+	// Effet ADD_STATE infini, irréductible, auto-appliqué.
 	protected void addPermanentState(EntityState s) {
 		Effect.createEffect(state, Effect.TYPE_ADD_STATE, -1, 1, s.ordinal(), 0, false, this, this, null, 0, false, 0, 1, 0, Effect.MODIFIER_IRREDUCTIBLE);
 	}
