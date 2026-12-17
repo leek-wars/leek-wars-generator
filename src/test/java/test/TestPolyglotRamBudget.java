@@ -13,6 +13,8 @@ import com.leekwars.generator.polyglot.PolyglotSandbox;
 
 import leekscript.compiler.AIFile;
 import leekscript.compiler.LeekScript;
+import leekscript.common.Error;
+import leekscript.runner.LeekRunException;
 
 /**
  * RAM des IA JS/TS et Python : la meme que celle de LeekScript, telle que l'annonce System.maxRAM
@@ -152,5 +154,46 @@ public class TestPolyglotRamBudget extends FightTestBase {
 			length = ((Number) ai.runIA()).longValue();
 		}
 		Assert.assertEquals(10_000_000L, length);
+	}
+
+	/**
+	 * Une Map ou un dict de petits objets qui grossit tour apres tour est coupe a son cap RAM, avec l'erreur d'un
+	 * depassement : la mesure du retenu de sandbox.MaxHeapMemory, faite sur un autre thread pendant que l'IA alloue,
+	 * n'aboutissait pas sous le GC de l'isolate, et l'IA remplissait l'isolate partage par les combats du worker.
+	 */
+	@Test
+	public void smallObjectsMapIsCutAtTheCap() throws Exception {
+		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
+		initFightOnly();
+		leek.setCores(100);
+		assertCutAtTheCap(".js", "const m = new Map(); let n = 0;\nfunction turn() {\n  for (let i = 0; i < 100_000; i++, n++) m.set(n, {a: n, b: n + 1});\n  return m.size;\n}\n", 60);
+		assertCutAtTheCap(".py", "class P:\n    def __init__(self, a):\n        self.a = a\n        self.b = a + 1\nd = {}\nn = 0\ndef turn():\n    global n\n    for i in range(100_000):\n        d[n] = P(n)\n        n += 1\n    return len(d)\n", 60);
+	}
+
+	/** La meme, en un seul tour : la coupure vient en cours de tour, pas au debut du suivant. */
+	@Test
+	public void smallObjectsMapIsCutDuringTheTurn() throws Exception {
+		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
+		initFightOnly();
+		leek.setCores(100);
+		assertCutAtTheCap(".js", "const m = new Map();\nfunction turn() {\n  for (let n = 0; n < 20_000_000; n++) m.set(n, {a: n, b: n + 1});\n  return m.size;\n}\n", 1);
+		assertCutAtTheCap(".py", "class P:\n    def __init__(self, a):\n        self.a = a\n        self.b = a + 1\nd = {}\ndef turn():\n    for n in range(20_000_000):\n        d[n] = P(n)\n    return len(d)\n", 1);
+	}
+
+	private void assertCutAtTheCap(String extension, String code, int turns) throws Exception {
+		EntityAI ai = ai(6, extension, code); // cap de 96 Mo, ~400 000 entrees
+		long size = 0;
+		for (int turn = 0; turn < turns; turn++) {
+			ai.resetCounter();
+			long start = System.nanoTime();
+			try {
+				size = ((Number) ai.runIA()).longValue();
+			} catch (LeekRunException e) {
+				System.out.println("[ram-cut] " + extension + " tour " + turn + " apres " + (System.nanoTime() - start) / 1_000_000 + " ms : " + e.getError());
+				Assert.assertEquals(extension + " apres " + size + " entrees", Error.OUT_OF_MEMORY, e.getError());
+				return;
+			}
+		}
+		Assert.fail(extension + " : " + size + " entrees retenues sans depasser le cap de " + ai.getMaxRAM() * 8 / 1_000_000 + " Mo");
 	}
 }
