@@ -207,7 +207,7 @@ public class Fight {
 
 			// Build AI after the fight is ready (static init)
 			// Le module de test d'un combat de test se compile en mode test, comme pour lire sa table.
-			// Un drapeau (Capture du drapeau) ne joue jamais : ni IA, ni journal.
+			// Un drapeau (Capture du drapeau) ne joue jamais : ni IA, ni journal, ni statistiques.
 			if (entity.getType() != Entity.TYPE_FLAG) {
 				var ai = EntityAI.build(this.generator, (AIFile) entity.getAIFile(), entity, entity == testEntity);
 				entity.setAI(ai);
@@ -215,11 +215,11 @@ public class Fight {
 				ai.setFight(this);
 				ai.init();
 				ai.getRandom().seed(aiSeed(state.getSeed(), entity.getFId()));
-			}
 
-			// Check all entities characteristics
-			state.statistics.init(entity);
-			state.statistics.characteristics(entity);
+				// Check all entities characteristics
+				state.statistics.init(entity);
+				state.statistics.characteristics(entity);
+			}
 
 			// Start fight for entity
 			entity.startFight();
@@ -273,7 +273,10 @@ public class Fight {
 
 		runHooks("afterFight", EntityAI.HookPhase.AFTER_FIGHT);
 
-		state.statistics.endFight(state.getEntities().values());
+		// Les drapeaux (Capture du drapeau) n'ont ni éleveur ni statistiques
+		var fighters = state.getFlags().isEmpty() ? state.getEntities().values()
+			: state.getEntities().values().stream().filter(e -> e.getType() != Entity.TYPE_FLAG).toList();
+		state.statistics.endFight(fighters);
 		if (listener != null) {
 			listener.newTurn(this);
 		}
