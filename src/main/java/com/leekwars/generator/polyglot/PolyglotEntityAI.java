@@ -813,13 +813,14 @@ public class PolyglotEntityAI extends EntityAI {
 	}
 
 	/**
-	 * Resultat d'une fonction de combat pour le guest Python : un tableau devient une liste Python en
-	 * un seul appel (cf PY_SEQ) au lieu d'une vue lue a travers l'isolate ; le reste comme
-	 * {@link TypeMarshaller#toGuest}.
+	 * Resultat d'une fonction de combat pour le guest : un tableau devient une liste Python ou un
+	 * tableau JS en un seul appel (cf PY_SEQ, JS_SEQ) au lieu d'une vue lue a travers l'isolate ; le
+	 * reste comme {@link TypeMarshaller#toGuest}.
 	 */
-	Object toPythonResult(Object result) throws LeekRunException {
-		if (!(result instanceof GenericArrayLeekValue array) || pySeqFlat == null) {
-			return TypeMarshaller.toGuest(result, true);
+	Object toGuestResult(Object result) throws LeekRunException {
+		boolean python = isPython();
+		if (!(result instanceof GenericArrayLeekValue array) || seqFlat == null) {
+			return TypeMarshaller.toGuest(result, python);
 		}
 		int size = array.size();
 		Object[] elements = new Object[size];
@@ -827,25 +828,31 @@ public class PolyglotEntityAI extends EntityAI {
 			Object element = array.get(i);
 			if (element instanceof GenericArrayLeekValue) {
 				List<Object> tokens = new ArrayList<>();
-				encodePython(array, tokens);
-				return pySeqDecode.execute(tokens.toArray());
+				encodeSequence(array, tokens, python);
+				return seqDecode.execute(tokens.toArray());
 			}
-			elements[i] = TypeMarshaller.toGuest(element, true);
+			elements[i] = TypeMarshaller.toGuest(element, python);
 		}
-		return pySeqFlat.execute(elements);
+		return seqFlat.execute(elements);
 	}
 
-	private void encodePython(Object value, List<Object> tokens) throws LeekRunException {
+	private void encodeSequence(Object value, List<Object> tokens, boolean python) throws LeekRunException {
 		if (value instanceof GenericArrayLeekValue array) {
 			int size = array.size();
-			tokens.add(pySeqMark);
+			tokens.add(seqMark);
 			tokens.add(size);
 			for (int i = 0; i < size; i++) {
-				encodePython(array.get(i), tokens);
+				encodeSequence(array.get(i), tokens, python);
 			}
 		} else {
-			tokens.add(TypeMarshaller.toGuest(value, true));
+			tokens.add(TypeMarshaller.toGuest(value, python));
 		}
+	}
+
+	private void installSequences(Value seq) {
+		seqFlat = seq.getArrayElement(0);
+		seqDecode = seq.getArrayElement(1);
+		seqMark = seq.getArrayElement(2);
 	}
 
 	/** ensureContext, dont la construction (pont, preludes) est un cout fixe mesure a part du temps du code. */
@@ -1380,7 +1387,7 @@ public class PolyglotEntityAI extends EntityAI {
 
 	/**
 	 * Fabriques de listes Python pour les tableaux que rendent les fonctions de combat, cf
-	 * {@link #toPythonResult}. Un tableau hote (ProxyArray) se lit element par element a travers
+	 * {@link #toGuestResult}. Un tableau hote (ProxyArray) se lit element par element a travers
 	 * l'isolate, et GraalPy recalcule les traits de chaque nouvel objet etranger : ~35 us pour
 	 * parcourir 3 elements. Ici un seul appel : list(a) pour un tableau plat, et pour un tableau
 	 * imbrique une suite de jetons (marque, taille, elements...) que dec remet en listes.
@@ -1413,8 +1420,21 @@ public class PolyglotEntityAI extends EntityAI {
 		+ "    return (flat, dec, mark)\n"
 		+ "_lw_seq()\n";
 
-	/** Python : list(*elements), decodeur de jetons et sa marque (cf PY_SEQ) ; null en JS. */
-	private Value pySeqFlat, pySeqDecode, pySeqMark;
+	/**
+	 * Meme chose en JS (un tableau hote s'y lit a ~1 us par element) : boucles du prelude, non comptees,
+	 * et sans copie native facturee au joueur (spread, Array.from).
+	 */
+	private static final String JS_SEQ =
+		"(function(){var mark={};"
+		+ "function flat(){var n=arguments.length,r=new Array(n);for(var i=0;i<n;i++)r[i]=arguments[i];return r;}"
+		+ "function dec(){var t=arguments,n=t.length,stack=[[]],want=[-1],i=0;while(i<n){var x=t[i++];"
+		+ "if(x===mark){stack[stack.length]=[];want[want.length]=t[i++];}else{var top=stack[stack.length-1];top[top.length]=x;}"
+		+ "while(stack.length>1&&stack[stack.length-1].length===want[want.length-1]){want.length--;var v=stack[stack.length-1];stack.length--;"
+		+ "var up=stack[stack.length-1];up[up.length]=v;}}return stack[0][0];}"
+		+ "return [flat,dec,mark];})()";
+
+	/** Fabrique d'un tableau plat, decodeur de jetons et sa marque (cf PY_SEQ, JS_SEQ). */
+	private Value seqFlat, seqDecode, seqMark;
 
 	private static String loadResource(String path) {
 		try (InputStream in = PolyglotEntityAI.class.getResourceAsStream(path)) {
@@ -1595,6 +1615,7 @@ public class PolyglotEntityAI extends EntityAI {
 				evalPrelude("objects", JS_OBJECT_API);
 			}
 			evalPrelude("native-costs", JS_NATIVE_COSTS);
+			installSequences(evalPrelude("seq", JS_SEQ));
 			captureChargeFlush();
 		} else if ("python".equals(languageId)) {
 			// Plage bornee a l'int : getLong caste en int et un (max-min+1) qui overflow renvoie 0.
@@ -1608,10 +1629,7 @@ public class PolyglotEntityAI extends EntityAI {
 				evalPrelude("objects", PY_OBJECT_API);
 			}
 			evalPrelude("native-costs", PY_NATIVE_COSTS);
-			Value seq = evalPrelude("seq", PY_SEQ);
-			pySeqFlat = seq.getArrayElement(0);
-			pySeqDecode = seq.getArrayElement(1);
-			pySeqMark = seq.getArrayElement(2);
+			installSequences(evalPrelude("seq", PY_SEQ));
 			captureChargeFlush();
 			// EN DERNIER : monte /ai + le dossier de l'entree en tete de path pour le code du joueur.
 			evalPrelude("mount", pythonMountGuard(entryPath));

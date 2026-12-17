@@ -205,6 +205,18 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	}
 
 	@Test
+	public void apiArraysAreNativeSequencesInBothLanguages() throws Exception {
+		// Un tableau rendu par l'API arrive en tableau JS / liste Python, imbrique compris (features)
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			Assert.assertEquals(Boolean.TRUE, eval(sb, "Array.isArray(Fight.getEnemies()) && Fight.getEnemies().length === 1;"));
+			Assert.assertEquals(Boolean.TRUE, eval(sb, "var f = Weapon.pistol.features; Array.isArray(f) && f.length > 0 && Array.isArray(f[0].raw) && f[0].raw.length > 3;"));
+			Assert.assertEquals(Boolean.TRUE, evalPy(sb, "isinstance(Fight.getEnemies(), list) and len(Fight.getEnemies()) == 1"));
+			Assert.assertEquals(Boolean.TRUE, evalPy(sb, "len(Weapon.pistol.features) > 0 and isinstance(Weapon.pistol.features[0].raw, list) and len(Weapon.pistol.features[0].raw) > 3"));
+		}
+	}
+
+	@Test
 	public void fightBatchedReadableInBothLanguages() throws Exception {
 		// le drapeau de lot se lit sur Fight.batched, dans les deux langages. Faux par
 		// defaut ; on le pose ensuite pour verifier que la propriete lit bien l'etat du combat
