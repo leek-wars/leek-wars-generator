@@ -549,6 +549,16 @@ public class TestFightFunctions {
 		Assert.assertEquals("strict", "[42, 2, 42, 3, 7, 8]", GeneratorCompilation.runSnippet(mLeek1, mFight, code, new Options(LeekScript.LATEST_VERSION, true, false, true, null, true)));
 	}
 
+	/** Une fonction de joueur getPlantTriggers à 2 arguments garde la main sur la signature (plante, includeDead). */
+	@Test
+	public void userDefinedPlantTriggersWithTwoArgumentsTest() throws Exception {
+		String code = "function getPlantTriggers(x, y) { return x + y; } return [getPlantTriggers(1, 2), getPlantTriggers(3, 4)];";
+		for (int version = 1; version <= LeekScript.LATEST_VERSION; version++) {
+			Assert.assertEquals("version " + version, "[3, 7]", GeneratorCompilation.runSnippet(mLeek1, mFight, code, new Options(version, false, false, true, null, true)));
+		}
+		Assert.assertEquals("strict", "[3, 7]", GeneratorCompilation.runSnippet(mLeek1, mFight, code, new Options(LeekScript.LATEST_VERSION, true, false, true, null, true)));
+	}
+
 	@Test
 	public void SummonFunctionsTest() throws Exception {
 		ArrayList<String> codes = new ArrayList<String>();

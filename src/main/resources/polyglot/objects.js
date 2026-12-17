@@ -336,6 +336,9 @@
 		// Entités qui ont déjà réveillé cette plante depuis le début de leur dernier tour : y entrer
 		// de nouveau ne la réveillera pas avant leur prochain tour. Vide pour une entité sans zone.
 		get plantTriggers() { return ents(F.getPlantTriggers(this.id)); }
+		// Les mêmes, avec celles qui sont mortes depuis : ressuscitées avant leur tour, elles ne la
+		// réveilleront pas non plus.
+		get plantTriggersWithDead() { return ents(F.getPlantTriggers(this.id, true)); }
 		get side() { return F.getSide(this.id); }
 		get leekID() { return F.getLeekID(this.id); }
 		get teamID() { return F.getTeamID(this.id); }

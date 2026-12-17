@@ -463,9 +463,11 @@ public class FightFunctions {
 			new CallableVersion(Type.INT),
 		}).since(5);
 		// Entités qui ont déjà réveillé la plante depuis le début de leur dernier tour : y
-		// entrer de nouveau ne la réveillera pas avant leur prochain tour.
+		// entrer de nouveau ne la réveillera pas avant leur prochain tour. includeDead : aussi
+		// celles qui sont mortes depuis (une ressuscitée avant son tour ne la réveillera pas).
 		method("getPlantTriggers", "Entity", 25, true, new CallableVersion[] {
 			new CallableVersion(Type.ARRAY_INT_OR_NULL, new Type[] { Type.INT_OR_NULL }),
+			new CallableVersion(Type.ARRAY_INT_OR_NULL, new Type[] { Type.INT_OR_NULL, Type.BOOL }),
 			new CallableVersion(Type.ARRAY_INT),
 		}).since(5);
 		method("getMobType", "Entity", 15, true, new CallableVersion[] {

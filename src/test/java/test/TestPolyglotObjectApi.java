@@ -193,6 +193,14 @@ public class TestPolyglotObjectApi extends FightTestBase {
 			Assert.assertEquals(nephelium, ((Number) evalPy(sb, "Entity.Component.NEPHELIUM")).longValue());
 			Assert.assertEquals(true, evalPy(sb, "len(me.components) == 1 and Entity.Component.NEPHELIUM in me.components"));
 			Assert.assertEquals(0L, ((Number) evalPy(sb, "len(me.plantTriggers)")).longValue());
+
+			// Avec les morts : leek2, qui a réveillé leek1, puis est morte
+			leek1.markAwakenedBy(leek2);
+			leek2.setDead(true);
+			Assert.assertEquals(true, eval(sb, "me.plantTriggers.length === 0 && me.plantTriggersWithDead.length === 1"
+				+ " && me.plantTriggersWithDead[0].id === " + leek2.getFId() + " && me.plantTriggersWithDead[0].dead;"));
+			Assert.assertEquals(true, evalPy(sb, "len(me.plantTriggers) == 0 and len(me.plantTriggersWithDead) == 1"
+				+ " and me.plantTriggersWithDead[0].id == " + leek2.getFId() + " and me.plantTriggersWithDead[0].dead"));
 		}
 	}
 

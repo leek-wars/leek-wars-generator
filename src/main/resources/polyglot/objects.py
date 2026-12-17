@@ -434,6 +434,10 @@ def _lw_build(G, NAMES):
         # de nouveau ne la reveillera pas avant leur prochain tour. Vide pour une entite sans zone.
         @property
         def plantTriggers(self): return _ents(F.getPlantTriggers(self.id))
+        # Les memes, avec celles qui sont mortes depuis : ressuscitees avant leur tour, elles ne la
+        # reveilleront pas non plus.
+        @property
+        def plantTriggersWithDead(self): return _ents(F.getPlantTriggers(self.id, True))
         @property
         def side(self): return F.getSide(self.id)
         @property

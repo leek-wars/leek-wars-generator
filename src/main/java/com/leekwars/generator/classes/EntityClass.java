@@ -1008,31 +1008,40 @@ public class EntityClass {
 	/**
 	 * Entités vivantes qui ont déjà réveillé la plante depuis le début de LEUR dernier tour, par
 	 * id croissant : y entrer de nouveau ne la réveillera pas avant leur prochain tour. Toujours
-	 * vide pour une entité qui n'est pas une plante à zone.
+	 * vide pour une entité qui n'est pas une plante à zone. Avec includeDead (2e argument), aussi
+	 * celles qui sont mortes depuis : ressuscitées avant leur tour, elles ne la réveilleront pas.
 	 */
 	public static LegacyArrayLeekValue getPlantTriggers_v1_3(EntityAI ai) throws LeekRunException {
-		return legacyIds(ai, plantTriggers(ai, ai.getEntity()));
+		return legacyIds(ai, plantTriggers(ai, ai.getEntity(), false));
 	}
 
 	public static ArrayLeekValue getPlantTriggers(EntityAI ai) throws LeekRunException {
-		return ids(ai, plantTriggers(ai, ai.getEntity()));
+		return ids(ai, plantTriggers(ai, ai.getEntity(), false));
 	}
 
 	public static LegacyArrayLeekValue getPlantTriggers_v1_3(EntityAI ai, Object value) throws LeekRunException {
-		var l = resolveEntity(ai, value);
-		return l == null ? null : legacyIds(ai, plantTriggers(ai, l));
+		return getPlantTriggers_v1_3(ai, value, false);
 	}
 
 	public static ArrayLeekValue getPlantTriggers(EntityAI ai, Object value) throws LeekRunException {
+		return getPlantTriggers(ai, value, false);
+	}
+
+	public static LegacyArrayLeekValue getPlantTriggers_v1_3(EntityAI ai, Object value, Object includeDead) throws LeekRunException {
 		var l = resolveEntity(ai, value);
-		return l == null ? null : ids(ai, plantTriggers(ai, l));
+		return l == null ? null : legacyIds(ai, plantTriggers(ai, l, ai.bool(includeDead)));
+	}
+
+	public static ArrayLeekValue getPlantTriggers(EntityAI ai, Object value, Object includeDead) throws LeekRunException {
+		var l = resolveEntity(ai, value);
+		return l == null ? null : ids(ai, plantTriggers(ai, l, ai.bool(includeDead)));
 	}
 
 	// Une entité morte reste dans la liste du moteur (elle n'en sort qu'au début de son tour)
-	private static List<Integer> plantTriggers(EntityAI ai, Entity plant) {
+	private static List<Integer> plantTriggers(EntityAI ai, Entity plant, boolean includeDead) {
 		return plant.getAwakenedBy().stream().filter(id -> {
 			var e = ai.getFight().getEntity(id);
-			return e != null && !e.isDead();
+			return e != null && (includeDead || !e.isDead());
 		}).sorted().toList();
 	}
 
@@ -1568,7 +1577,11 @@ public class EntityClass {
 	}
 
 	public static ArrayLeekValue getPlantTriggers_v5(EntityAI ai, Object value) throws LeekRunException {
-		return value == null ? null : getPlantTriggers(ai, value);
+		return getPlantTriggers_v5(ai, value, false);
+	}
+
+	public static ArrayLeekValue getPlantTriggers_v5(EntityAI ai, Object value, Object includeDead) throws LeekRunException {
+		return value == null ? null : getPlantTriggers(ai, value, includeDead);
 	}
 
 	public static long getLeekID_v5(EntityAI ai) throws LeekRunException {

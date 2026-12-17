@@ -338,15 +338,45 @@ public class TestPlantAwakening extends FightTestBase {
 		state.moveEntity(leek2, freeCellAt(state, plant.getCell(), 2));
 		state.moveEntity(leek1, freeCellAt(state, plant.getCell(), 3));
 		String both = "[" + Math.min(leek1.getFId(), leek2.getFId()) + ", " + Math.max(leek1.getFId(), leek2.getFId()) + "]";
-		for (int version = 1; version <= LeekScript.LATEST_VERSION; version++) {
-			Assert.assertEquals("version " + version, "[" + both + ", [], [], null]",
-				GeneratorCompilation.runSnippet(leek1, fight, code, new Options(version, false, false, true, null, true)));
-		}
+		assertInAllVersions("[" + both + ", [], [], null]", code);
 		Assert.assertEquals(both, GeneratorCompilation.runSnippet(plant, fight, "return getPlantTriggers();", new Options(true)));
 
 		// Le tour de leek2 commence : elle pourra de nouveau réveiller la plante.
 		state.clearPlantTriggers(leek2);
 		Assert.assertEquals("[[" + leek1.getFId() + "], [], [], null]", GeneratorCompilation.runSnippet(leek1, fight, code, new Options(true)));
+	}
+
+	/**
+	 * getPlantTriggers(plante, true) : aussi celles qui sont mortes depuis. Le moteur s'en souvient,
+	 * et une fois ressuscitée avant son tour, elle ne réveille pas la plante en y entrant.
+	 */
+	@Test
+	public void getPlantTriggersAvecLesMorts() throws Exception {
+		State state = start();
+		Entity plant = plant(state, CHILLI_PEPPER);
+		put(state, leek2, freeCellAt(state, plant.getCell(), 5));
+		state.moveEntity(leek2, freeCellAt(state, plant.getCell(), 2));
+		String p = String.valueOf(plant.getFId());
+		String code = "return [getPlantTriggers(" + p + "), getPlantTriggers(" + p + ", false), getPlantTriggers(" + p + ", true), getPlantTriggers(12345, true)];";
+		String alive = "[" + leek2.getFId() + "]";
+		assertInAllVersions("[" + alive + ", " + alive + ", " + alive + ", null]", code);
+
+		leek2.removeLife(leek2.getLife(), 0, plant, DamageType.DIRECT, null, null);
+		Assert.assertTrue(leek2.isDead());
+		assertInAllVersions("[[], [], " + alive + ", null]", code);
+
+		Cell back = freeCellAt(state, plant.getCell(), 3);
+		state.resurrect(leek1, leek2, back, false, false);
+		assertInAllVersions("[" + alive + ", " + alive + ", " + alive + ", null]", code);
+		Assert.assertEquals(List.of(plant.getFId() + ":" + leek2.getFId()), awakenings);
+	}
+
+	private void assertInAllVersions(String expected, String code) throws Exception {
+		for (int version = 1; version <= LeekScript.LATEST_VERSION; version++) {
+			Assert.assertEquals("version " + version, expected,
+				GeneratorCompilation.runSnippet(leek1, fight, code, new Options(version, false, false, true, null, true)));
+		}
+		Assert.assertEquals("strict", expected, GeneratorCompilation.runSnippet(leek1, fight, code, new Options(true)));
 	}
 
 	@Test
