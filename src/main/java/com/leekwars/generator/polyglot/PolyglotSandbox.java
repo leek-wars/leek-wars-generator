@@ -42,10 +42,9 @@ import com.leekwars.generator.Log;
  * en fin de combat.
  *
  * Securite : pas d'acces hote, pas d'IO, pas de threads, pas de natif, pas de process.
- * Les boucles pures guest sont bornees par un compteur de statements ; le travail
- * cote hote (fonctions de combat couteuses) reste borne par le comptage d'operations
- * LeekScript ({@code ai.ops(...)}), que {@link PolyglotEntityAI} laisse ACTIF (le
- * statement limit ne compte pas le temps passe dans le code hote).
+ * Le code guest est borne par le compteur d'operations de l'image ({@link StatementCounter}) ; le
+ * travail cote hote (fonctions de combat couteuses) par le comptage d'operations LeekScript
+ * ({@code ai.ops(...)}), que {@link PolyglotEntityAI} laisse ACTIF.
  *
  * Le sandbox possede les contextes qu'il cree et les ferme tous a {@link #close()},
  * pour ne pas fuiter de {@link Context} si {@link PolyglotEntityAI#dispose()} n'est
@@ -53,8 +52,14 @@ import com.leekwars.generator.Log;
  */
 public class PolyglotSandbox implements AutoCloseable {
 
-	/** Limite par defaut : 20M statements guest. */
+	/** Plafond de statements guest de la console ({@link PolyglotConsole}), qui n'a pas d'autre limite d'operations. */
 	public static final long DEFAULT_STATEMENT_LIMIT = 20_000_000L;
+	/**
+	 * Pas de {@code sandbox.MaxStatements} (sandbox des combats) : sa sonde par statement coutait ~11 % du temps
+	 * des IA, et le compteur d'operations borne deja tout le code du joueur. Le travail non compte des preludes
+	 * l'est comme celui des natifs : cap RAM, temps CPU inexplique, watchdog (cf TestPolyglotDoS).
+	 */
+	public static final long NO_STATEMENT_LIMIT = 0;
 
 	/**
 	 * Limite memoire TOTALE de l'isolate (par langage), en octets : adresse RESERVEE, committee a la
@@ -227,10 +232,10 @@ public class PolyglotSandbox implements AutoCloseable {
 		}
 	}
 
-	private final long statementLimit;
 	/** Plus grand que l'heure courante en nanosecondes (an 2255) : toute heure JS est arrondie a 0. */
 	private static final String JS_FROZEN_TIMER_RESOLUTION = "9000000000000000000";
-		private final String statementLimitOption; // = String.valueOf(statementLimit), reutilise par createContext
+	/** Valeur de {@code sandbox.MaxStatements}, null sans plafond ({@link #NO_STATEMENT_LIMIT}). */
+	private final String statementLimitOption;
 	/**
 	 * Un Engine (= un isolate) PAR LANGAGE, partage par TOUS les combats de la JVM (statique).
 	 *
@@ -259,13 +264,14 @@ public class PolyglotSandbox implements AutoCloseable {
 	/** Cellules des operations hote branchees sur un contexte, rendues au pool une fois ce contexte ferme. */
 	private final Map<Context, HostOperationsCell> hostCells = new ConcurrentHashMap<>();
 
+	/** Sandbox des combats : sans plafond de statements ({@link #NO_STATEMENT_LIMIT}). */
 	public PolyglotSandbox(String... languages) {
-		this(DEFAULT_STATEMENT_LIMIT, languages);
+		this(NO_STATEMENT_LIMIT, languages);
 	}
 
+	/** @param statementLimit plafond {@code sandbox.MaxStatements} par execution, ou {@link #NO_STATEMENT_LIMIT} */
 	public PolyglotSandbox(long statementLimit, String... languages) {
-		this.statementLimit = statementLimit;
-		this.statementLimitOption = String.valueOf(statementLimit);
+		this.statementLimitOption = statementLimit > 0 ? String.valueOf(statementLimit) : null;
 	}
 
 	/** Formate un nombre d'octets en option memoire GraalVM ("&lt;n&gt;MB"). */
@@ -302,6 +308,12 @@ public class PolyglotSandbox implements AutoCloseable {
 			return null;
 		}
 	}
+
+	/**
+	 * Langages dont l'engine n'a pas le compteur d'operations (image officielle, cf engineFor) : rien n'y borne
+	 * les boucles du joueur, ses contextes gardent donc sandbox.MaxStatements meme sans plafond demande.
+	 */
+	private static final Set<String> WITHOUT_COUNTER = ConcurrentHashMap.newKeySet();
 
 	/** Langages dont l'engine a du basculer en isolate processus externe (cf engineFor). Statique : suit les ENGINES partages. */
 	private static final Set<String> EXTERNAL_ISOLATES = ConcurrentHashMap.newKeySet();
@@ -389,6 +401,7 @@ public class PolyglotSandbox implements AutoCloseable {
 					if (!withCounter) {
 						throw unavailableOr(lang, e);
 					}
+					WITHOUT_COUNTER.add(lang);
 					Log.w("PolyglotSandbox", "Instrument " + StatementCounter.ID
 							+ " indisponible (image isolate officielle ?) : " + e.getMessage());
 					withCounter = false;
@@ -469,9 +482,9 @@ public class PolyglotSandbox implements AutoCloseable {
 	 *
 	 * <p>Note (determinisme) : l'image isolate custom (JS et Python) embarque l'instrument StatementCounter
 	 * (ops deterministes, lues via {@link #statementCounterBinding}, limitees au budget du tour). Sous
-	 * ISOLATED, {@code sandbox.MaxStatements} reste un plafond de secours (les
-	 * autres {@code sandbox.Max*} sont exiges par la policy et poses genereusement ; le vrai backstop
-	 * reste le watchdog wall-clock de PolyglotEntityAI + le cap RAM).
+	 * ISOLATED, les {@code sandbox.Max*} exiges par la policy sont poses genereusement (le vrai backstop
+	 * reste le watchdog wall-clock de PolyglotEntityAI + le cap RAM), et {@code sandbox.MaxStatements}
+	 * seulement si ce sandbox a un plafond (la console ; pas les combats, cf {@link #NO_STATEMENT_LIMIT}).
 	 *
 	 * <p>Si {@code fileSystem} != null, il est monte (multi-fichiers) : les import/require resolvent a
 	 * travers lui, en lecture seule et uniquement sur les fichiers du joueur (aucun acces hote).
@@ -518,8 +531,6 @@ public class PolyglotSandbox implements AutoCloseable {
 				.timeZone(ZoneOffset.UTC)
 				// Cap RAM RETENUE par poireau : le vrai anti-DoS, isole par contexte.
 				.option("sandbox.MaxHeapMemory", memoryOption(maxHeapBytes))
-				// Ops guest (borne les boucles pures ; non deterministe sous isolate).
-				.option("sandbox.MaxStatements", statementLimitOption)
 				// Limites exigees par la policy ISOLATED (constantes ci-dessus).
 				.option("sandbox.MaxCPUTime", MAX_CPU_TIME)
 				.option("sandbox.MaxCPUTimeCheckInterval", MAX_CPU_TIME_CHECK_INTERVAL)
@@ -528,6 +539,11 @@ public class PolyglotSandbox implements AutoCloseable {
 				.option("sandbox.MaxASTDepth", MAX_AST_DEPTH)
 				.option("sandbox.MaxOutputStreamSize", MAX_STREAM_SIZE)
 				.option("sandbox.MaxErrorStreamSize", MAX_STREAM_SIZE);
+		// Statements guest (non deterministe sous isolate) : limite de la console, ou d'un engine sans compteur
+		String statements = statementLimitOption != null || !WITHOUT_COUNTER.contains(languageId) ? statementLimitOption : String.valueOf(DEFAULT_STATEMENT_LIMIT);
+		if (statements != null) {
+			builder.option("sandbox.MaxStatements", statements);
+		}
 
 		// Horloges JS (Date, performance, Intl) arrondies a l'epoque : le moteur les fige toutes
 		if ("js".equals(languageId)) builder.option("js.timer-resolution", JS_FROZEN_TIMER_RESOLUTION);
@@ -544,8 +560,7 @@ public class PolyglotSandbox implements AutoCloseable {
 
 	/** Contexte reserve a la lecture du temps de GC de l'isolate (cf IsolateGcClock), hors de tout combat. */
 	static Context gcClockContext(String languageId) {
-		return buildPastCollectedContextCleanup(contextBuilder(languageId, DEFAULT_MAX_HEAP_MEMORY,
-			String.valueOf(DEFAULT_STATEMENT_LIMIT)).allowIO(IOAccess.NONE)::build, languageId);
+		return buildPastCollectedContextCleanup(contextBuilder(languageId, DEFAULT_MAX_HEAP_MEMORY, null).allowIO(IOAccess.NONE)::build, languageId);
 	}
 
 	/**
@@ -853,7 +868,7 @@ public class PolyglotSandbox implements AutoCloseable {
 	}
 
 	// ---------- Watchdog wall-clock (anti-DoS) ----------
-	// Le statement limit borne les boucles pures guest, mais PAS le travail natif fait en un seul
+	// Les operations bornent les boucles pures guest, mais PAS le travail natif fait en un seul
 	// statement (ex: 'x'*10**9, un gros bignum) : ce backstop wall-clock annule un tour qui depasse
 	// une echeance. Infra statique partagee par tous les combats de la JVM : un timer (1 thread daemon)
 	// arme/desarme les echeances ; quand une echeance expire, l'interruption (potentiellement bloquante)

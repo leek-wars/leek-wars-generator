@@ -13,9 +13,7 @@ import leekscript.runner.LeekRunException;
 
 /**
  * Anti-DoS : le backstop wall-clock coupe un tour qui depasse son echeance (typiquement du travail
- * natif que le statement limit ne compte pas), et neutralise une IA qui depasse de maniere repetee.
- * On NEUTRALISE le statement limit (limite enorme) pour isoler le watchdog wall-clock : sinon une
- * boucle pure serait coupee par le statement limit avant l'echeance.
+ * natif que les operations ne comptent pas), et neutralise une IA qui depasse de maniere repetee.
  */
 public class TestPolyglotDoS extends FightTestBase {
 
@@ -64,9 +62,9 @@ public class TestPolyglotDoS extends FightTestBase {
 	@Test(timeout = 30_000)
 	public void wallClockWatchdogStopsRunawayTurn() throws Exception {
 		initFightOnly();
-		// Statement limit enorme -> n'intervient pas : seul le watchdog wall-clock peut arreter la boucle.
-		try (PolyglotSandbox sb = new PolyglotSandbox(Long.MAX_VALUE, "js")) {
+		try (PolyglotSandbox sb = new PolyglotSandbox("js")) {
 			PolyglotEntityAI ai = ai(sb, "js", "while (true) {}", 400);
+			leek1.setCores(1000); // le budget couperait avant le watchdog
 			long start = System.nanoTime();
 			expectTooMuchOperations(ai, "une boucle infinie aurait du etre coupee par le watchdog wall-clock");
 			long elapsedMs = (System.nanoTime() - start) / 1_000_000;
@@ -77,7 +75,7 @@ public class TestPolyglotDoS extends FightTestBase {
 	@Test(timeout = 30_000)
 	public void aiDisabledAfterRepeatedTimeouts() throws Exception {
 		initFightOnly();
-		try (PolyglotSandbox sb = new PolyglotSandbox(Long.MAX_VALUE, "js")) {
+		try (PolyglotSandbox sb = new PolyglotSandbox("js")) {
 			PolyglotEntityAI ai = ai(sb, "js", "while (true) {}", 300);
 			leek1.setCores(1000); // le budget couperait avant le watchdog
 			// 3 depassements -> l'IA est neutralisee (borne le cout total au lieu de payer la limite chaque tour).
@@ -433,6 +431,46 @@ public class TestPolyglotDoS extends FightTestBase {
 	@Test(timeout = 30_000)
 	public void pythonCaughtOpsExhaustionEndsTurn() throws Exception {
 		assertCaughtExhaustionEndsTurn("python", "def turn():\n    for i in range(4):\n        try:\n            sum(range(2 * 10 ** 9))\n        except BaseException:\n            pass\n    return 1\n");
+	}
+
+	/**
+	 * Le travail des préludes n'est pas compté (sandbox des combats sans sandbox.MaxStatements) : un tableau
+	 * qui se référence 40 fois par niveau fait déballer 2^40 éléments par unwrap pour quelques opérations.
+	 * Le watchdog (ou le cap RAM) coupe chaque tour, et l'IA est neutralisée au plus tard après trois
+	 * dépassements, comme pour un natif non compté. Avec le plafond de statements, elle était coupée plus
+	 * tôt dans le tour, mais à chaque tour du combat, sans être neutralisée.
+	 */
+	private void assertPreludeAmplificationIsCut(String lang, String src) throws Exception {
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox(lang)) {
+			PolyglotEntityAI ai = ai(sb, lang, src, 2_000);
+			ai.setUnexplainedFightBudgetNanos(3_000_000_000L);
+			for (int turn = 0; turn < 4; turn++) {
+				long start = System.nanoTime();
+				ai.resetCounter();
+				try {
+					if (ai.runIA() == null && turn > 0) {
+						return; // neutralisée
+					}
+					Assert.fail("le déballage exponentiel aurait dû être coupé");
+				} catch (LeekRunException e) {
+					Assert.assertTrue("limite attendue, reçue " + e.getError(), e.getError() == Error.TOO_MUCH_OPERATIONS || e.getError() == Error.OUT_OF_MEMORY);
+				}
+				long elapsedMs = (System.nanoTime() - start) / 1_000_000;
+				Assert.assertTrue("coupé au plus tard par le watchdog (" + elapsedMs + " ms)", elapsedMs < 10_000);
+			}
+			Assert.fail("l'IA aurait dû être neutralisée par son budget de calcul inexpliqué");
+		}
+	}
+
+	@Test(timeout = 60_000)
+	public void jsPreludeAmplificationIsCut() throws Exception {
+		assertPreludeAmplificationIsCut("js", "var a = [Fight.me]; for (var i = 0; i < 40; i++) a = [a, a];\nFight.me.cell.lineOfSight(Fight.me.cell, a);\n");
+	}
+
+	@Test(timeout = 60_000)
+	public void pythonPreludeAmplificationIsCut() throws Exception {
+		assertPreludeAmplificationIsCut("python", "a = [Fight.me]\nfor i in range(40):\n    a = [a, a]\nFight.me.cell.lineOfSight(Fight.me.cell, a)\n");
 	}
 
 	@Test(timeout = 30_000)

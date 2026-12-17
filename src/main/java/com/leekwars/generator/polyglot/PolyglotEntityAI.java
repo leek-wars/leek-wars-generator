@@ -60,13 +60,13 @@ import leekscript.runner.values.GenericArrayLeekValue;
  *     recommandee pour un etat explicite (attributs de classe).
  *
  * Deux gardes complementaires bornent l'execution d'une IA non fiable :
- *   - le statement limit GraalVM (cf {@link PolyglotSandbox}) borne les boucles pures guest ;
+ *   - le compteur d'operations de l'image isolate (cf {@link StatementCounter}) borne tout le code
+ *     guest du joueur, boucles pures comprises ;
  *   - le comptage d'operations LeekScript reste ACTIF (on n'override pas {@code ops()}) :
- *     les fonctions de combat couteuses chargent {@code ai.ops(...)} avant leur travail hote,
- *     que le statement limit ne compterait pas. Le budget d'ops est remis a zero a chaque tour
- *     par {@code runTurn()} (resetCounter), sauf au tour 1 quand {@code beforeFight()} l'a deja
- *     entame (cf {@link #invokeHook}), et le compteur de statements GraalVM est lui aussi
- *     remis a zero chaque tour ici via {@link Context#resetLimits()}.
+ *     les fonctions de combat couteuses chargent {@code ai.ops(...)} avant leur travail hote.
+ *     Le budget d'ops est remis a zero a chaque tour par {@code runTurn()} (resetCounter), sauf
+ *     au tour 1 quand {@code beforeFight()} l'a deja entame (cf {@link #invokeHook}), et les
+ *     limites cumulatives du contexte (temps CPU) le sont ici via {@link Context#resetLimits()}.
  */
 public class PolyglotEntityAI extends EntityAI {
 
@@ -84,12 +84,12 @@ public class PolyglotEntityAI extends EntityAI {
 
 	/**
 	 * Backstop wall-clock par tour : annule un tour qui depasse cette duree. Genereux (un tour
-	 * legitime est borne BIEN avant par le statement limit ~20M) : ne sert qu'a couper le travail
-	 * natif que le statement limit ne compte pas (ex: {@code 'x'*10**9}). Cf {@link PolyglotSandbox}.
+	 * legitime est borne BIEN avant par sa limite d'operations) : ne sert qu'a couper le travail
+	 * natif que les operations ne comptent pas (ex: {@code 'x'*10**9}). Cf {@link PolyglotSandbox}.
 	 *
 	 * NB determinisme : une coupure wall-clock est NON deterministe (depend de la charge machine), alors
 	 * que le reste du moteur est reproductible (cf les gardes de determinisme RNG/horloge). Acceptable car
-	 * une IA legitime ne declenche JAMAIS ce backstop (elle est bornee bien avant par le statement limit) :
+	 * une IA legitime ne declenche JAMAIS ce backstop (elle est bornee bien avant par ses operations) :
 	 * la reproductibilite tient pour tous les combats non abusifs ; seul un tour pathologique (deja en
 	 * train de saturer le worker) peut etre coupe a un instant dependant de la charge.
 	 */
@@ -97,7 +97,7 @@ public class PolyglotEntityAI extends EntityAI {
 	/**
 	 * Au-dela de ce nombre de depassements wall-clock sur le combat, l'IA est neutralisee : sinon une
 	 * IA malveillante paierait la limite a CHAQUE tour (x64). Une IA legitime ne depasse jamais (bornee
-	 * par le statement limit), donc ce compteur ne la touche pas.
+	 * par ses operations), donc ce compteur ne la touche pas.
 	 */
 	private static final int MAX_WALL_CLOCK_TIMEOUTS = 3;
 	/**
@@ -1764,8 +1764,8 @@ public class PolyglotEntityAI extends EntityAI {
 			// Compteur remis a zero a chaque tour, avec le budget et les ops hote : 0 (reset par runTurn), ou ce
 			// qu'a consomme beforeFight() au tour 1
 			beginCounterTurn();
-			// Budget de statements par tour : le contexte est reutilise entre tours (etat statique
-			// guest persistant) mais le statement limit GraalVM est cumulatif sur la vie du contexte.
+			// Limites par tour : le contexte est reutilise entre tours (etat statique guest persistant)
+			// mais ses limites GraalVM (temps CPU) sont cumulatives sur la vie du contexte.
 			context.resetLimits();
 		} catch (PolyglotException e) {
 			throw mapException(e);
@@ -1776,8 +1776,8 @@ public class PolyglotEntityAI extends EntityAI {
 			throw outOfMemory(t);
 		}
 
-		// Garde-fou wall-clock : un tour qui depasse l'echeance (typiquement du travail natif que le
-		// statement limit ne compte pas, ex: 'x'*10**9) est coupe. Le watchdog et le tour se disputent un
+		// Garde-fou wall-clock : un tour qui depasse l'echeance (typiquement du travail natif que les
+		// operations ne comptent pas, ex: 'x'*10**9) est coupe. Le watchdog et le tour se disputent un
 		// UNIQUE CAS, resolu dans le finally (donc pour TOUTE sortie : succes, erreurs, ET Error non
 		// capturee comme StackOverflow). Invariants :
 		//   - interruptAsync n'est declenche QUE si le watchdog gagne le CAS ;
@@ -2277,17 +2277,17 @@ public class PolyglotEntityAI extends EntityAI {
 		}
 		if (++wallClockTimeouts >= MAX_WALL_CLOCK_TIMEOUTS) {
 			disable("apres " + wallClockTimeouts + " depassements wall-clock (" + turnWallClockLimitMs
-				+ " ms/tour) : probable travail natif non borne par le statement limit");
+				+ " ms/tour) : probable travail natif non borne par les operations");
 		}
 		return new LeekRunException(Error.TOO_MUCH_OPERATIONS);
 	}
 
 	/**
 	 * Execute une fonction guest (callback de summon, cf {@link com.leekwars.generator.fight.entity.BulbAI})
-	 * avec LES MEMES gardes par-tour que {@link #runIA} : reset du compteur de statements + des limites du
+	 * avec LES MEMES gardes par-tour que {@link #runIA} : reset du compteur d'operations + des limites du
 	 * contexte, backstop wall-clock, et mapping des exceptions guest en {@link LeekRunException}
 	 * (closeContext defensif). Le bulbe ne passe PAS par runIA ; sans ces gardes, le callback contournerait
-	 * le statement limit (cumulatif sur le contexte de l'invocateur -&gt; epuiserait un tour ULTERIEUR de
+	 * son budget (les limites du contexte sont cumulatives : il epuiserait un tour ULTERIEUR de
 	 * l'invocateur) et le backstop wall-clock (un travail natif lourd bloquerait le worker). Appelee par le
 	 * wrapper de {@link TypeMarshaller#wrapGuestFunction} via {@code mAIFunction.run(mOwnerAI, ...)} : a ce
 	 * moment {@code mEntity} pointe deja sur le bulbe (BulbAI.runIA), donc {@code getEntity()} (et {@code me}
@@ -2311,7 +2311,7 @@ public class PolyglotEntityAI extends EntityAI {
 			// Setup DANS le try, comme runIA : lui aussi peut echouer sur une limite atteinte, et une
 			// annulation qui s'echapperait d'ici planterait le combat au lieu d'etre une erreur joueur.
 			beginCounterTurn();
-			// Contexte reutilise entre tours (statement limit cumulatif) : on remet le budget a zero pour le
+			// Contexte reutilise entre tours (limites cumulatives) : on remet le budget a zero pour le
 			// tour du bulbe, exactement comme runIA pour un tour normal.
 			context.resetLimits();
 			// HostAccess.NONE ne gene PAS un appel host -> guest d'une Value executable (il ne gate que

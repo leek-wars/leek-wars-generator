@@ -35,7 +35,7 @@ public class ProgramBench extends FightTestBase {
 
 	/** Combats d'un appel qui précèdent la mesure à chaud : le code d'une source partagée par plusieurs contextes n'est réutilisé qu'à partir du 3e. */
 	private static final int WARMUP_FIGHTS = 3;
-	/** Plafond d'opérations, de statements et de temps d'un tour : aucun, en pratique. */
+	/** Plafond d'opérations et de temps d'un tour : aucun, en pratique. */
 	private static final long UNLIMITED = Long.MAX_VALUE / 4;
 
 	private Leek leek;
@@ -62,7 +62,7 @@ public class ProgramBench extends FightTestBase {
 
 	/** Un combat : un contexte neuf (un sandbox par combat, moteur partagé), un tour de chargement puis `calls` appels de run(). */
 	private Calls play(String language, String code, int calls) throws Exception {
-		try (PolyglotSandbox sandbox = new PolyglotSandbox(UNLIMITED, language)) {
+		try (PolyglotSandbox sandbox = new PolyglotSandbox(language)) {
 			PolyglotEntityAI ai = new PolyglotEntityAI(language, code, sandbox);
 			ai.setEntity(leek);
 			ai.setLogs(new LeekLog(farmerLog, leek));
