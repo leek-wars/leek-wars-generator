@@ -1201,10 +1201,14 @@ public class PolyglotEntityAI extends EntityAI {
 		+ "function bytes8(n){return q(n,1);}wrapCopy(ABP,'slice',function(o){return RA(BL,o,E);},bytes8);"
 		+ "if(typeof SharedArrayBuffer!=='undefined'){var SBP=SharedArrayBuffer.prototype,SL=Object.getOwnPropertyDescriptor(SBP,'byteLength').get;"
 		+ "wrapGrow(SBP,'grow',SL);wrapCopy(SBP,'slice',function(o){return RA(SL,o,E);},bytes8);}"
+		// Enveloppe facturee d'un natif a cout fixe, pour JS_NATIVE_COSTS : meme compte que ch(c) puis l'appel, mais
+		// l'accumulation ecrite dans l'enveloppe. Appeler ch() la doublait d'un appel de fonction que le compilateur
+		// n'incorporait pas dans le code du joueur instrumente : +20 % sur nbody, ou Math.sqrt est en boucle.
+		+ "var M=Math;function bill(o,c){return function(){if((acc+=c)>=FLUSH){C(acc);acc=0;}return RA(o,M,arguments);};}"
 		// Hooks consommes (puis retires du global) par JS_NATIVE_COSTS, l'override de System.operations
 		// (pending : charges accumulees pas encore flushees, pour un compteur exact a la lecture) et
 		// l'hote (flush en fin de tour, cf captureChargeFlush).
-		+ "globalThis.__lw_ch=ch;globalThis.__lw_pending=function(){return acc;};globalThis.__lw_flush=function(){if(acc>0){C(acc);acc=0;}};"
+		+ "globalThis.__lw_bill=bill;globalThis.__lw_pending=function(){return acc;};globalThis.__lw_flush=function(){if(acc>0){C(acc);acc=0;}};"
 		+ "})();";
 
 	/**
@@ -1220,10 +1224,6 @@ public class PolyglotEntityAI extends EntityAI {
 		+ "    _acc = [0]\n"
 		+ "    _FLUSH = 4096\n"
 		+ "    _C = __lw_charge\n"
-		+ "    def _ch(n):\n"
-		+ "        _acc[0] += n\n"
-		+ "        if _acc[0] >= _FLUSH:\n"
-		+ "            _C(_acc[0]); _acc[0] = 0\n"
 		// gc.collect() force un GC complet de l'isolate partage (~40 ms de CPU, plus 15 ms de pause) pour
 		// une dizaine d'operations : en boucle, il occupe le worker et gele les autres combats Python.
 		+ "    import gc\n"
@@ -1233,7 +1233,19 @@ public class PolyglotEntityAI extends EntityAI {
 		+ "    def _flush():\n"
 		+ "        if _acc[0] > 0:\n"
 		+ "            _C(_acc[0]); _acc[0] = 0\n"
-		+ "    _lwb.__lw_ch = _ch\n"
+		// Enveloppe facturee d'un natif a cout fixe, pour PY_NATIVE_COSTS : n ajoutes a l'accumulateur (vide vers
+		// l'hote a FLUSH), puis l'appel. L'accumulation est ecrite dans l'enveloppe (cf bill de JS_CHARGE_GUARD).
+		+ "    def _bill(orig, n):\n"
+		+ "        def f(*a, **k):\n"
+		+ "            _acc[0] += n\n"
+		+ "            if _acc[0] >= _FLUSH:\n"
+		+ "                _C(_acc[0]); _acc[0] = 0\n"
+		+ "            return orig(*a, **k)\n"
+		+ "        f.__name__ = getattr(orig, '__name__', 'f')\n"
+		+ "        f.__qualname__ = getattr(orig, '__qualname__', f.__name__)\n"
+		+ "        f.__doc__ = getattr(orig, '__doc__', None)\n"
+		+ "        return f\n"
+		+ "    _lwb.__lw_bill = _bill\n"
 		+ "    _lwb.__lw_pending = lambda: _acc[0]\n"
 		+ "    _lwb.__lw_flush = _flush\n"
 		+ "_lw_install()\n"
@@ -1254,29 +1266,21 @@ public class PolyglotEntityAI extends EntityAI {
 	 * (non configurable) : non facturable, cout 3 non applique.
 	 */
 	private static final String JS_NATIVE_COSTS =
-		"(function(){var ch=globalThis.__lw_ch;try{delete globalThis.__lw_ch;}catch(e){}"
+		"(function(){var bill=globalThis.__lw_bill;try{delete globalThis.__lw_bill;}catch(e){}"
 		+ "var j=globalThis.__lw_stdcosts_json;try{delete globalThis.__lw_stdcosts_json;}catch(e){}"
-		+ "if(!ch||!j)return;var costs=JSON.parse(j);"
+		+ "if(!bill||!j)return;var costs=JSON.parse(j);"
 		+ "var T={cos:'cos',sin:'sin',tan:'tan',acos:'acos',asin:'asin',atan:'atan',atan2:'atan2',sqrt:'sqrt',cbrt:'cbrt',"
 		+ "exp:'exp',log:'log',log2:'log2',log10:'log10',pow:'pow',hypot:'hypot',rand:'random'};"
 		+ "Object.keys(T).forEach(function(ls){var c=costs[ls]|0;var n=T[ls];var o=Math[n];"
-		+ "if(c>1&&typeof o==='function'){try{Object.defineProperty(Math,n,{value:function(){ch(c);return o.apply(Math,arguments);},writable:false,configurable:false});}catch(e){}}});"
+		+ "if(c>1&&typeof o==='function'){try{Object.defineProperty(Math,n,{value:bill(o,c),writable:false,configurable:false});}catch(e){}}});"
 		+ "})();";
 	private static final String PY_NATIVE_COSTS =
 		"import builtins as _lwnb, math as _lwnm, random as _lwnr\n"
 		+ "def _lw_bill_natives():\n"
-		+ "    _ch = getattr(_lwnb, '__lw_ch', None)\n"
-		+ "    if _ch is None:\n"
+		+ "    _bill = getattr(_lwnb, '__lw_bill', None)\n"
+		+ "    if _bill is None:\n"
 		+ "        return\n"
 		+ "    costs = eval(__lw_stdcosts_json, {'__builtins__': {}}, {})\n"
-		+ "    def bill(orig, n):\n"
-		+ "        def f(*a, **k):\n"
-		+ "            _ch(n)\n"
-		+ "            return orig(*a, **k)\n"
-		+ "        f.__name__ = getattr(orig, '__name__', 'f')\n"
-		+ "        f.__qualname__ = getattr(orig, '__qualname__', f.__name__)\n"
-		+ "        f.__doc__ = getattr(orig, '__doc__', None)\n"
-		+ "        return f\n"
 		// (nom LeekScript, module, attribut natif). pow : builtin ET math.pow ; randInt : randrange ET randint.
 		+ "    table = [('cos', _lwnm, 'cos'), ('sin', _lwnm, 'sin'), ('tan', _lwnm, 'tan'), ('acos', _lwnm, 'acos'),\n"
 		+ "        ('asin', _lwnm, 'asin'), ('atan', _lwnm, 'atan'), ('atan2', _lwnm, 'atan2'), ('sqrt', _lwnm, 'sqrt'),\n"
@@ -1289,10 +1293,10 @@ public class PolyglotEntityAI extends EntityAI {
 		+ "        c = costs.get(ls, 0)\n"
 		+ "        orig = getattr(mod, attr, None)\n"
 		+ "        if c > 1 and orig is not None:\n"
-		+ "            setattr(mod, attr, bill(orig, c))\n"
+		+ "            setattr(mod, attr, _bill(orig, c))\n"
 		+ "_lw_bill_natives()\n"
 		+ "try:\n"
-		+ "    delattr(_lwnb, '__lw_ch')\n"
+		+ "    delattr(_lwnb, '__lw_bill')\n"
 		+ "except Exception:\n"
 		+ "    pass\n"
 		+ "for _lwn in ('_lw_bill_natives', '_lwnb', '_lwnm', '_lwnr', '__lw_stdcosts_json', '_lwn'):\n"
