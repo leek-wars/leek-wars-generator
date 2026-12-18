@@ -14,6 +14,7 @@ import leekscript.runner.LeekRunException;
 import leekscript.runner.values.GenericArrayLeekValue;
 import leekscript.runner.values.LegacyArrayLeekValue;
 import leekscript.runner.values.MapLeekValue;
+import leekscript.runner.values.SetLeekValue;
 
 public class UtilClass {
 
@@ -135,17 +136,8 @@ public class UtilClass {
 	}
 
 	public static boolean mark(EntityAI ai, Object cell, long color, long duration) throws LeekRunException {
-		int[] cel = null;
-		if (cell instanceof Number) {
-			var id = ai.integer(cell);
-			if (ai.getState().getMap().getCell(id) == null)
-				return false;
-			cel = new int[] { ai.integer(cell) };
-		} else if (cell instanceof GenericArrayLeekValue array) {
-			cel = validCells(ai, array);
-			if (cel == null)
-				return false;
-		} else
+		int[] cel = validCells(ai, cell);
+		if (cel == null)
 			return false;
 
 		ai.getLogs().addCell(cel, (int) color, (int) duration);
@@ -153,21 +145,39 @@ public class UtilClass {
 		return true;
 	}
 
-	/** Les cases existantes d'un tableau de l'IA, facturé à sa taille ; null s'il n'y en a aucune. */
-	private static int[] validCells(EntityAI ai, GenericArrayLeekValue array) throws LeekRunException {
-		ai.ops(array.size());
-		int[] cells = new int[array.size()];
+	/**
+	 * Les cases existantes visées par l'IA : une case, un tableau ou un set de cases (une collection
+	 * est facturée à sa taille) ; null s'il n'y en a aucune.
+	 */
+	private static int[] validCells(EntityAI ai, Object cell) throws LeekRunException {
+		if (cell instanceof Number) {
+			var id = ai.integer(cell);
+			return ai.getState().getMap().getCell(id) == null ? null : new int[] { id };
+		}
+		int[] cells;
 		int i = 0;
-		var it = ai.iterator(array);
-		while (it.hasNext()) {
-			var value = it.next().getValue();
-			if (ai.getState().getMap().getCell(ai.integer(value)) == null)
-				continue;
-			cells[i++] = ai.integer(value);
+		if (cell instanceof GenericArrayLeekValue array) {
+			ai.ops(array.size());
+			cells = new int[array.size()];
+			var it = ai.iterator(array);
+			while (it.hasNext()) i = addValidCell(ai, cells, i, it.next().getValue());
+		} else if (cell instanceof SetLeekValue set) {
+			ai.ops(set.size());
+			cells = new int[set.size()];
+			for (var value : set) i = addValidCell(ai, cells, i, value);
+		} else {
+			return null;
 		}
 		if (i == 0) return null;
 		// Sans les cases invalides sautées : la fin du tableau marquerait la case 0
 		return i < cells.length ? java.util.Arrays.copyOf(cells, i) : cells;
+	}
+
+	private static int addValidCell(EntityAI ai, int[] cells, int i, Object value) throws LeekRunException {
+		var id = ai.integer(value);
+		if (ai.getState().getMap().getCell(id) == null) return i;
+		cells[i] = id;
+		return i + 1;
 	}
 
 	public static Object clearMarks(EntityAI ai) throws LeekRunException {
@@ -213,20 +223,9 @@ public class UtilClass {
 			return true;
 		}
 
-		int[] cel = null;
-		if (cell instanceof Number) {
-			var id = ai.integer(cell);
-			if (ai.getState().getMap().getCell(id) == null) {
-				return false;
-			}
-			cel = new int[] { ai.integer(cell) };
-		} else if (cell instanceof GenericArrayLeekValue array) {
-			cel = validCells(ai, array);
-			if (cel == null)
-				return false;
-		} else {
+		int[] cel = validCells(ai, cell);
+		if (cel == null)
 			return false;
-		}
 		String userText = ai.string(text);
 		String finalText = userText.substring(0, Math.min(userText.length(), 10));
 

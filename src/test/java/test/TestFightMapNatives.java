@@ -290,6 +290,26 @@ public class TestFightMapNatives extends FightTestBase {
 	}
 
 	@Test
+	public void markAcceptsASetOfCells() throws Exception {
+		// Un set de cases se marque comme un tableau : facturé à sa taille, cases invalides sautées
+		attachAI(leek1, ""
+			+ "var big = <>; for (var i = 0; i < 50000; i++) setPut(big, i % 600);"
+			+ "setRegister('mark', '' + mark(<300, 301, -5>, 255, 1));"
+			+ "setRegister('text', '' + markText(<300, 301>, 'ab', 255, 1));"
+			+ "setRegister('invalid', '' + mark(<-5, 99999>));"
+			+ "setRegister('empty', '' + mark(<>));"
+			+ "var b1 = getOperations(); mark(<300>); var one = getOperations() - b1;"
+			+ "var b2 = getOperations(); mark(big); setRegister('ops', '' + (getOperations() - b2 - one));");
+		attachAI(leek2, "");
+		runFight();
+		Assert.assertEquals("true", leek1.getRegister("mark"));
+		Assert.assertEquals("true", leek1.getRegister("text"));
+		Assert.assertEquals("false", leek1.getRegister("invalid"));
+		Assert.assertEquals("false", leek1.getRegister("empty"));
+		Assert.assertTrue(leek1.getRegister("ops"), Integer.parseInt(leek1.getRegister("ops")) >= 500);
+	}
+
+	@Test
 	public void moveTowardAnObstacleBillsTheWholeSearch() throws Exception {
 		// Sans PM depense, l'appel se repetait a son prix fixe de 500 en parcourant toute la carte
 		attachAI(leek1, ""

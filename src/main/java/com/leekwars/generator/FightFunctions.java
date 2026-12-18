@@ -648,15 +648,15 @@ public class FightFunctions {
 		 * Util
 		 */
 		method("mark", "Util", 164, true, new CallableVersion[] {
-			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.INT), Type.INT, Type.INT }),
-			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.INT), Type.INT }),
-			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.INT) }),
+			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.SET_INT, Type.INT), Type.INT, Type.INT }),
+			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.SET_INT, Type.INT), Type.INT }),
+			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.SET_INT, Type.INT) }),
 		});
 		method("markText", "Util", 164, true,  new CallableVersion[] {
-			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.INT), Type.ANY, Type.INT, Type.INT }),
-			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.INT), Type.ANY, Type.INT }),
-			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.INT), Type.ANY }),
-			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.INT) }),
+			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.SET_INT, Type.INT), Type.ANY, Type.INT, Type.INT }),
+			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.SET_INT, Type.INT), Type.ANY, Type.INT }),
+			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.SET_INT, Type.INT), Type.ANY }),
+			new CallableVersion(Type.BOOL, new Type[] { Type.compound(Type.ARRAY_INT, Type.SET_INT, Type.INT) }),
 			// new CallableVersion(Type.BOOL, new Type[] { Type.MAP_INT_STRING, Type.INT, Type.INT }),
 			// new CallableVersion(Type.BOOL, new Type[] { Type.MAP_INT_STRING, Type.INT }),
 			// new CallableVersion(Type.BOOL, new Type[] { Type.MAP_INT_STRING }),
