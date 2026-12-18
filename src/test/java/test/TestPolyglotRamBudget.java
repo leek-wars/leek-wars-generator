@@ -1,14 +1,19 @@
 package test;
 
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Assume;
 import org.junit.Test;
 
+import com.leekwars.generator.Generator;
+import com.leekwars.generator.fight.Fight;
 import com.leekwars.generator.fight.entity.EntityAI;
+import com.leekwars.generator.leek.FarmerLog;
 import com.leekwars.generator.leek.Leek;
+import com.leekwars.generator.leek.LeekLog;
 import com.leekwars.generator.polyglot.PolyglotSandbox;
 
 import leekscript.compiler.AIFile;
@@ -84,7 +89,7 @@ public class TestPolyglotRamBudget extends FightTestBase {
 	 */
 	@Test
 	public void usedRamFollowsTheGuestHeap() throws Exception {
-		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
+		assumeImageMeasuresHeap();
 		initFightOnly();
 		leek.setCores(100);
 		assertUsedRamFollows(".ts", 2_000_000, """
@@ -115,6 +120,10 @@ public class TestPolyglotRamBudget extends FightTestBase {
 			        a = []
 			    return used
 			""");
+	}
+
+	private static void assumeImageMeasuresHeap() {
+		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
 	}
 
 	/** Les deux langages viennent de la meme image : sonder le JS suffit. */
@@ -163,7 +172,7 @@ public class TestPolyglotRamBudget extends FightTestBase {
 	 */
 	@Test
 	public void smallObjectsMapIsCutAtTheCap() throws Exception {
-		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
+		assumeImageMeasuresHeap();
 		initFightOnly();
 		leek.setCores(100);
 		assertCutAtTheCap(6, ".js", "const m = new Map(); let n = 0;\nfunction turn() {\n  for (let i = 0; i < 100_000; i++, n++) m.set(n, {a: n, b: n + 1});\n  return m.size;\n}\n", 60);
@@ -182,7 +191,7 @@ public class TestPolyglotRamBudget extends FightTestBase {
 	 */
 	@Test
 	public void smallObjectsMapIsCutDuringTheTurn() throws Exception {
-		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
+		assumeImageMeasuresHeap();
 		initFightOnly();
 		leek.setCores(100);
 		assertCutAtTheCap(6, ".js", JS_MAP_IN_ONE_TURN, 1);
@@ -192,7 +201,7 @@ public class TestPolyglotRamBudget extends FightTestBase {
 	/** De meme au cap de 320 Mo (RAM 20), en un tour de 5 s au plus : ~4 s en JS, ~3 s en Python. */
 	@Test
 	public void smallObjectsMapIsCutDuringTheTurnAtALargerCap() throws Exception {
-		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
+		assumeImageMeasuresHeap();
 		Assume.assumeTrue("isolate reduit par l'environnement", PolyglotSandbox.maxContextHeap("js") >= 320_000_000L && PolyglotSandbox.maxContextHeap("python") >= 320_000_000L);
 		initFightOnly();
 		leek.setCores(1000); // le budget d'operations ne coupe pas avant la RAM
@@ -201,25 +210,178 @@ public class TestPolyglotRamBudget extends FightTestBase {
 	}
 
 	/**
-	 * Une IA qui garde 60 % de son cap dans une Map ou un dict et alloue des temporaires a chaque tour n'est ni coupee
-	 * ni neutralisee : la mesure du retenu ne la suspend que si son tas grandit.
+	 * Une IA qui garde 60 % de son cap de 96 Mo dans une Map ou un dict, et alloue a chaque tour des temporaires et de
+	 * nouvelles valeurs pour ses entrees ({@code temporaries} fois).
 	 */
+	private static String jsMapUnderTheCap(String temporaries) {
+		return "const m = new Map(); for (let n = 0; n < 220_000; n++) m.set(n, {a: n, b: n + 1});\n"
+			+ "function turn() {\n  let s = 0;\n  for (let i = 0; i < " + temporaries + "; i++) { const o = {a: i, b: [i, i]}; s += o.b.length; m.set(i % 220_000, {a: i, b: s}); }\n  return m.size;\n}\n";
+	}
+
+	private static String pyDictUnderTheCap(String temporaries) {
+		return PY_POINT + "d = {}\nfor n in range(290_000):\n    d[n] = P(n)\n"
+			+ "def turn():\n    s = 0\n    for i in range(" + temporaries + "):\n        o = [i, i]\n        s += len(o)\n        d[i % 290_000] = P(i)\n    return len(d)\n";
+	}
+
+	/**
+	 * Tours courts, a cote d'une IA qui a rempli l'isolate : le GC qu'elle lui impose ralentit tous ses contextes,
+	 * d'autant plus qu'ils allouent, et le watchdog ne reporte l'echeance que d'une part de la limite du tour.
+	 */
+	private static final String LIGHT_JS_TEMPORARIES = "500_000";
+	private static final String LIGHT_PY_TEMPORARIES = "300_000";
+
+	/** Elle n'est ni coupee ni neutralisee : la mesure du retenu ne la suspend que si son propre tas grandit. */
 	@Test
 	public void mapUnderTheCapIsNotCut() throws Exception {
-		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
+		assumeImageMeasuresHeap();
 		initFightOnly();
 		leek.setCores(1000);
-		assertNotCut(".js", "const m = new Map(); for (let n = 0; n < 220_000; n++) m.set(n, {a: n, b: n + 1});\n"
-			+ "function turn() {\n  let s = 0;\n  for (let i = 0; i < 3_000_000; i++) { const o = {a: i, b: [i, i]}; s += o.b.length; m.set(i % 220_000, {a: i, b: s}); }\n  return m.size;\n}\n", 220_000);
-		assertNotCut(".py", PY_POINT + "d = {}\nfor n in range(290_000):\n    d[n] = P(n)\n"
-			+ "def turn():\n    s = 0\n    for i in range(1_000_000):\n        o = [i, i]\n        s += len(o)\n        d[i % 290_000] = P(i)\n    return len(d)\n", 290_000);
+		assertNotCut(".js", jsMapUnderTheCap("3_000_000"), 220_000);
+		assertNotCut(".py", pyDictUnderTheCap("1_000_000"), 290_000);
+	}
+
+	/**
+	 * La meme IA, juste apres une IA coupee a son cap de 320 Mo dans le meme isolate : l'isolate garde les dechets
+	 * de la premiere, et la mesure du retenu de la seconde ne regarde que ce qu'elle alloue et retient.
+	 */
+	@Test
+	public void mapUnderTheCapIsNotCutAfterAFilledIsolate() throws Exception {
+		assumeImageMeasuresHeap();
+		Assume.assumeTrue("isolate reduit par l'environnement", PolyglotSandbox.maxContextHeap("js") >= 320_000_000L && PolyglotSandbox.maxContextHeap("python") >= 320_000_000L);
+		initFightOnly();
+		leek.setCores(1000);
+		fillTheIsolate(".js", JS_MAP_IN_ONE_TURN);
+		assertNotCut(".js", jsMapUnderTheCap(LIGHT_JS_TEMPORARIES), 220_000);
+		fillTheIsolate(".py", PY_DICT_IN_ONE_TURN);
+		assertNotCut(".py", pyDictUnderTheCap(LIGHT_PY_TEMPORARIES), 290_000);
+	}
+
+	/** Un tour d'une IA qui remplit son cap de 320 Mo, coupee (cf smallObjectsMapIsCutDuringTheTurnAtALargerCap). */
+	private void fillTheIsolate(String extension, String code) throws Exception {
+		EntityAI ai = ai(20, extension, code);
+		ai.resetCounter();
+		try {
+			ai.runIA();
+			Assert.fail(extension + " : Map remplie sans coupure");
+		} catch (LeekRunException e) {
+			// coupee : l'isolate garde ses dechets
+		}
+	}
+
+	/**
+	 * Comme deux combats d'un worker : une IA qui remplit une Map ou un dict jusqu'a son cap, coupee puis remplacee,
+	 * tourne sur un autre thread du meme isolate pendant que l'IA sous son cap joue ses tours. Celle-ci n'est jamais
+	 * suspendue pour la premiere au point d'atteindre le watchdog.
+	 */
+	@Test
+	public void mapUnderTheCapIsNotCutBesideAFillingAI() throws Exception {
+		assumeImageMeasuresHeap();
+		initFightOnly();
+		leek.setCores(1000);
+		assertNotCutBesideFiller(".js", jsMapUnderTheCap(LIGHT_JS_TEMPORARIES), 220_000, JS_MAP_IN_ONE_TURN);
+		assertNotCutBesideFiller(".py", pyDictUnderTheCap(LIGHT_PY_TEMPORARIES), 290_000, PY_DICT_IN_ONE_TURN);
+	}
+
+	private void assertNotCutBesideFiller(String extension, String code, long size, String fillerCode) throws Exception {
+		FillerFight filler = new FillerFight(extension, fillerCode);
+		filler.start();
+		try {
+			filler.awaitFilling();
+			assertNotCut(extension, code, size);
+		} finally {
+			filler.stop();
+		}
+		Assert.assertTrue(extension + " : l'IA qui remplit n'a jamais ete coupee", filler.cuts > 0);
+		Assert.assertNull(extension + " : IA qui remplit", filler.failure);
+	}
+
+	/** Un second combat, sur son thread, dont l'IA remplit une Map ou un dict jusqu'a son cap de 96 Mo, encore et encore. */
+	private static final class FillerFight {
+		private final Generator generator = new Generator();
+		private final Fight fight = new Fight(generator);
+		private final Leek leek = defaultLeek(1, "Filler");
+		private final String extension;
+		private final String code;
+		private final Thread thread;
+		private final CountDownLatch filling = new CountDownLatch(1);
+		private volatile boolean stopped;
+		private volatile int cuts;
+		private volatile Throwable failure;
+
+		FillerFight(String extension, String code) throws Exception {
+			this.extension = extension;
+			this.code = code;
+			fight.getState().addEntity(0, leek);
+			fight.getState().addEntity(1, defaultLeek(2, "Dummy"));
+			fight.initFight();
+			leek.setRAM(6);
+			leek.setCores(1000);
+			thread = new Thread(this::run, "filler" + extension);
+		}
+
+		void start() {
+			thread.start();
+		}
+
+		private void run() {
+			try {
+				while (!stopped) {
+					AIFile file = new AIFile("filler_" + System.nanoTime() + extension, code, System.currentTimeMillis(), LeekScript.LATEST_VERSION, leek.getId(), false);
+					leek.setAIFile(file);
+					leek.setLogs(new LeekLog(new FarmerLog(fight, 0), leek));
+					leek.setFight(fight);
+					leek.setBirthTurn(1);
+					EntityAI ai = EntityAI.build(generator, file, leek);
+					ai.resetCounter();
+					filling.countDown();
+					try {
+						ai.runIA();
+					} catch (LeekRunException e) {
+						cuts++; // coupee a son cap (ou par le watchdog, a sa place) : une nouvelle IA la remplace
+					}
+				}
+			} catch (Throwable e) {
+				failure = e;
+			} finally {
+				filling.countDown();
+				fight.closePolyglotSandbox();
+			}
+		}
+
+		void awaitFilling() throws InterruptedException {
+			filling.await();
+			Thread.sleep(500); // la Map grossit deja quand l'autre IA commence
+		}
+
+		void stop() throws InterruptedException {
+			stopped = true;
+			thread.join(30_000);
+			Assert.assertFalse("l'IA qui remplit tourne encore", thread.isAlive());
+		}
 	}
 
 	private void assertNotCut(String extension, String code, long size) throws Exception {
 		EntityAI ai = ai(6, extension, code); // cap de 96 Mo
+		String language = extension.equals(".py") ? "python" : "js";
 		for (int turn = 0; turn < 6; turn++) {
 			ai.resetCounter();
-			Assert.assertEquals(extension + " tour " + turn, size, ((Number) ai.runIA()).longValue());
+			long gc = PolyglotSandbox.isolateGcNanos(language);
+			long start = System.nanoTime();
+			Object result;
+			LeekRunException cut = null;
+			try {
+				result = ai.runIA();
+			} catch (LeekRunException e) {
+				result = null;
+				cut = e;
+			}
+			String time = extension + " tour " + turn + " : " + (System.nanoTime() - start) / 1_000_000 + " ms, GC de l'isolate "
+				+ (PolyglotSandbox.isolateGcNanos(language) - gc) / 1_000_000 + " ms";
+			if (cut != null) {
+				throw new AssertionError(time + ", coupe : " + cut.getError(), cut);
+			}
+			System.out.println("[ram-under] " + time);
+			Assert.assertEquals(extension + " tour " + turn, size, ((Number) result).longValue());
 		}
 	}
 
