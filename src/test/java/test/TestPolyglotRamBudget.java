@@ -166,22 +166,65 @@ public class TestPolyglotRamBudget extends FightTestBase {
 		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
 		initFightOnly();
 		leek.setCores(100);
-		assertCutAtTheCap(".js", "const m = new Map(); let n = 0;\nfunction turn() {\n  for (let i = 0; i < 100_000; i++, n++) m.set(n, {a: n, b: n + 1});\n  return m.size;\n}\n", 60);
-		assertCutAtTheCap(".py", "class P:\n    def __init__(self, a):\n        self.a = a\n        self.b = a + 1\nd = {}\nn = 0\ndef turn():\n    global n\n    for i in range(100_000):\n        d[n] = P(n)\n        n += 1\n    return len(d)\n", 60);
+		assertCutAtTheCap(6, ".js", "const m = new Map(); let n = 0;\nfunction turn() {\n  for (let i = 0; i < 100_000; i++, n++) m.set(n, {a: n, b: n + 1});\n  return m.size;\n}\n", 60);
+		assertCutAtTheCap(6, ".py", PY_POINT + "d = {}\nn = 0\ndef turn():\n    global n\n    for i in range(100_000):\n        d[n] = P(n)\n        n += 1\n    return len(d)\n", 60);
 	}
 
-	/** La meme, en un seul tour : la coupure vient en cours de tour, pas au debut du suivant. */
+	/** Classe Python des entrees des tests de Map ci-dessus et ci-dessous. */
+	private static final String PY_POINT = "class P:\n    def __init__(self, a):\n        self.a = a\n        self.b = a + 1\n";
+	/** Une Map ou un dict remplis en un seul tour, au-dela de tout cap. */
+	private static final String JS_MAP_IN_ONE_TURN = "const m = new Map();\nfunction turn() {\n  for (let n = 0; n < 20_000_000; n++) m.set(n, {a: n, b: n + 1});\n  return m.size;\n}\n";
+	private static final String PY_DICT_IN_ONE_TURN = PY_POINT + "d = {}\ndef turn():\n    for n in range(20_000_000):\n        d[n] = P(n)\n    return len(d)\n";
+
+	/**
+	 * La meme, en un seul tour : la coupure vient en cours de tour, pas au debut du suivant. La mesure du retenu,
+	 * affamee par le GC, suspend l'IA par tranches jusqu'a conclure.
+	 */
 	@Test
 	public void smallObjectsMapIsCutDuringTheTurn() throws Exception {
 		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
 		initFightOnly();
 		leek.setCores(100);
-		assertCutAtTheCap(".js", "const m = new Map();\nfunction turn() {\n  for (let n = 0; n < 20_000_000; n++) m.set(n, {a: n, b: n + 1});\n  return m.size;\n}\n", 1);
-		assertCutAtTheCap(".py", "class P:\n    def __init__(self, a):\n        self.a = a\n        self.b = a + 1\nd = {}\ndef turn():\n    for n in range(20_000_000):\n        d[n] = P(n)\n    return len(d)\n", 1);
+		assertCutAtTheCap(6, ".js", JS_MAP_IN_ONE_TURN, 1);
+		assertCutAtTheCap(6, ".py", PY_DICT_IN_ONE_TURN, 1);
 	}
 
-	private void assertCutAtTheCap(String extension, String code, int turns) throws Exception {
-		EntityAI ai = ai(6, extension, code); // cap de 96 Mo, ~400 000 entrees
+	/** De meme au cap de 320 Mo (RAM 20), en un tour de 5 s au plus : ~4 s en JS, ~3 s en Python. */
+	@Test
+	public void smallObjectsMapIsCutDuringTheTurnAtALargerCap() throws Exception {
+		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
+		Assume.assumeTrue("isolate reduit par l'environnement", PolyglotSandbox.maxContextHeap("js") >= 320_000_000L && PolyglotSandbox.maxContextHeap("python") >= 320_000_000L);
+		initFightOnly();
+		leek.setCores(1000); // le budget d'operations ne coupe pas avant la RAM
+		assertCutAtTheCap(20, ".js", JS_MAP_IN_ONE_TURN, 1);
+		assertCutAtTheCap(20, ".py", PY_DICT_IN_ONE_TURN, 1);
+	}
+
+	/**
+	 * Une IA qui garde 60 % de son cap dans une Map ou un dict et alloue des temporaires a chaque tour n'est ni coupee
+	 * ni neutralisee : la mesure du retenu ne la suspend que si son tas grandit.
+	 */
+	@Test
+	public void mapUnderTheCapIsNotCut() throws Exception {
+		Assume.assumeTrue("image isolate sans mesure du tas guest (avant v25.1.3-combined-6)", imageMeasuresHeap());
+		initFightOnly();
+		leek.setCores(1000);
+		assertNotCut(".js", "const m = new Map(); for (let n = 0; n < 220_000; n++) m.set(n, {a: n, b: n + 1});\n"
+			+ "function turn() {\n  let s = 0;\n  for (let i = 0; i < 3_000_000; i++) { const o = {a: i, b: [i, i]}; s += o.b.length; m.set(i % 220_000, {a: i, b: s}); }\n  return m.size;\n}\n", 220_000);
+		assertNotCut(".py", PY_POINT + "d = {}\nfor n in range(290_000):\n    d[n] = P(n)\n"
+			+ "def turn():\n    s = 0\n    for i in range(1_000_000):\n        o = [i, i]\n        s += len(o)\n        d[i % 290_000] = P(i)\n    return len(d)\n", 290_000);
+	}
+
+	private void assertNotCut(String extension, String code, long size) throws Exception {
+		EntityAI ai = ai(6, extension, code); // cap de 96 Mo
+		for (int turn = 0; turn < 6; turn++) {
+			ai.resetCounter();
+			Assert.assertEquals(extension + " tour " + turn, size, ((Number) ai.runIA()).longValue());
+		}
+	}
+
+	private void assertCutAtTheCap(int ram, String extension, String code, int turns) throws Exception {
+		EntityAI ai = ai(ram, extension, code); // RAM 6 : cap de 96 Mo, ~400 000 entrees
 		long size = 0;
 		for (int turn = 0; turn < turns; turn++) {
 			ai.resetCounter();
@@ -189,7 +232,7 @@ public class TestPolyglotRamBudget extends FightTestBase {
 			try {
 				size = ((Number) ai.runIA()).longValue();
 			} catch (LeekRunException e) {
-				System.out.println("[ram-cut] " + extension + " tour " + turn + " apres " + (System.nanoTime() - start) / 1_000_000 + " ms : " + e.getError());
+				System.out.println("[ram-cut] " + extension + " RAM " + ram + " tour " + turn + " apres " + (System.nanoTime() - start) / 1_000_000 + " ms : " + e.getError());
 				Assert.assertEquals(extension + " apres " + size + " entrees", Error.OUT_OF_MEMORY, e.getError());
 				return;
 			}
