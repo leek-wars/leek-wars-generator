@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
 import tools.jackson.databind.JsonNode;
-import leekscript.compiler.exceptions.LeekCompilerException;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -393,16 +392,35 @@ public class TestCaptureFlag extends FightTestBase {
 		Assert.assertEquals("true", eval(5, "getCell(getEnemyFlag()) == getEnemyFlagZone()[0]"));
 	}
 
-	/** Les fonctions du mode n'existent qu'en LeekScript 5 : les IA v1-4 ne changent pas. */
+	/** Les fonctions du mode existent dans toutes les versions (tableaux de la version pour les zones). */
 	@Test
-	public void leekscriptApiIsV5Only() throws Exception {
+	public void leekscriptApiInAllVersions() throws Exception {
 		start();
-		for (String f : new String[] { "getAlliedFlag", "getEnemyFlag", "getAlliedFlagZone", "getEnemyFlagZone" }) {
-			try {
-				run(4, "return " + f + "();");
-				Assert.fail(f + " compile en v4");
-			} catch (LeekCompilerException expected) {
-			}
+		Entity ally = flagOf(0), enemy = flagOf(1);
+		String zone = String.valueOf(state.getFlagZone(1).get(0).getId());
+		for (int version = 1; version <= 5; version++) {
+			String v = "version " + version;
+			Assert.assertEquals(v, String.valueOf(ally.getFId()), run(version, "return getAlliedFlag();"));
+			Assert.assertEquals(v, String.valueOf(enemy.getFId()), run(version, "return getEnemyFlag();"));
+			Assert.assertEquals(v, "13", run(version, "var n = 0; for (var c in getAlliedFlagZone()) n++; return n;"));
+			Assert.assertEquals(v, zone, run(version, "return getEnemyFlagZone()[0];"));
+			Assert.assertEquals(v, "true", run(version, "return getCell(getEnemyFlag()) == getEnemyFlagZone()[0];"));
+		}
+	}
+
+	/**
+	 * Une IA qui définit déjà une fonction ou une variable du nom d'une fonction du mode compile
+	 * toujours, dans toutes les versions, et garde la sienne.
+	 */
+	@Test
+	public void userDefinedFlagNames() throws Exception {
+		start();
+		String code = "var a = getEnemyFlag(); function getEnemyFlag() { return 42; }"
+			+ " function getAlliedFlagZone(x) { return x + 1; }"
+			+ " var getAlliedFlag = 7;"
+			+ " return [a, getEnemyFlag(), getAlliedFlagZone(2), getAlliedFlag];";
+		for (int version = 1; version <= 5; version++) {
+			Assert.assertEquals("version " + version, "[42, 42, 3, 7]", run(version, code));
 		}
 	}
 
@@ -448,8 +466,12 @@ public class TestCaptureFlag extends FightTestBase {
 	public void leekscriptApiOutsideTheMode() throws Exception {
 		initFightOnly();
 		state = fight.getState();
-		Assert.assertEquals("null", eval(5, "getEnemyFlag()"));
-		Assert.assertEquals("[]", eval(5, "getAlliedFlagZone()"));
+		for (int version = 1; version <= 5; version++) {
+			Assert.assertEquals("version " + version, "null", eval(version, "getEnemyFlag()"));
+			Assert.assertEquals("version " + version, "null", eval(version, "getAlliedFlag()"));
+			Assert.assertEquals("version " + version, "[]", eval(version, "getAlliedFlagZone()"));
+			Assert.assertEquals("version " + version, "[]", eval(version, "getEnemyFlagZone()"));
+		}
 		Assert.assertTrue(state.getFlags().isEmpty());
 	}
 }

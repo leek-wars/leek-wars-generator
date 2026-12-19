@@ -213,6 +213,22 @@ public class FightClass {
 		return flag == null ? null : (long) flag.getFId();
 	}
 
+	public static LegacyArrayLeekValue getAlliedFlagZone_v1_3(EntityAI ai) throws LeekRunException {
+		return legacyFlagZone(ai, ai.getEntity().getTeam());
+	}
+
+	public static LegacyArrayLeekValue getEnemyFlagZone_v1_3(EntityAI ai) throws LeekRunException {
+		return legacyFlagZone(ai, 1 - ai.getEntity().getTeam());
+	}
+
+	private static LegacyArrayLeekValue legacyFlagZone(EntityAI ai, int team) throws LeekRunException {
+		var result = new LegacyArrayLeekValue(ai);
+		for (var cell : ai.getState().getFlagZone(team)) {
+			result.push(ai, (long) cell.getId());
+		}
+		return result;
+	}
+
 	public static ArrayLeekValue getAlliedFlagZone(EntityAI ai) throws LeekRunException {
 		return flagZone(ai, ai.getEntity().getTeam());
 	}
