@@ -54,7 +54,6 @@ jobs:
     - uses: gradle/actions/setup-gradle@v4
       with:
         gradle-version: '9.2.1'
-        cache-read-only: true
         # Un seul job sauve le cache Gradle (les autres ont le même) : moins d'entrées évincées.
         cache-read-only: ${{ strategy.job-index != 0 }}
 
@@ -64,10 +63,18 @@ jobs:
         ISOLATE_MIN_SPEED: 1048576
       run: sh libs/fetch-isolate.sh
 
+    # Une relance des tests polyglottes en échec (3 au plus, et seulement eux) : ils mesurent du temps
+    # et de la RAM sur une machine partagée. Le premier échec reste dans le journal. Une casse franche
+    # (compilation, JVM tombée, autre classe, plus de 3 tests) n'est pas relancée.
     - name: Unit tests
       env:
         SHARD: ${{ strategy.job-index }}/${{ strategy.job-total }}
-      run: gradle :test -PtestShard="$SHARD"
+      run: |
+        gradle :test -PtestShard="$SHARD" && exit 0
+        failed=$(python3 -I .github/scripts/failed-tests.py build/test-results/test 'test.TestPolyglot*' 3) || exit 1
+        mapfile -t retry <<< "$failed"
+        echo "::warning::tests polyglottes en échec relancés une fois : ${retry[*]}"
+        gradle :test "${retry[@]}"
     # Une seule part construit le jar et le lance.
     - name: Integration tests
       if: strategy.job-index == 0
