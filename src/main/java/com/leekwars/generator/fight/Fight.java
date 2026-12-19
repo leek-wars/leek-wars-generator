@@ -299,13 +299,10 @@ public class Fight {
 		}
 
 		if (state.getType() == State.TYPE_CAPTURE_FLAG) {
-			// Capture du drapeau : l'équipe qui a capturé, sinon la seule encore en vie (boucle
-			// commune) ; au bout des tours, match nul, sans départage à la vie
-			if (state.isFlagCaptured()) {
-				mWinteam = state.getFlagCapturedBy();
-				return;
-			}
-			drawCheckLife = false;
+			// Capture du drapeau : l'équipe qui a capturé ; au bout des tours, match nul, sans
+			// départage à la vie, même si une équipe est alors entièrement morte (elle reviendrait)
+			mWinteam = state.isFlagCaptured() ? state.getFlagCapturedBy() : -1;
+			return;
 		}
 
 		int alive = 0;

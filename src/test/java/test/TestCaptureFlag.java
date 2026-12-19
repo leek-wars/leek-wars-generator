@@ -335,15 +335,15 @@ public class TestCaptureFlag extends FightTestBase {
 		Assert.assertEquals("null", eval(5, "getAIID(getEnemyFlag())"));
 	}
 
-	/** Toute une équipe morte au même instant : elle a perdu, retour ou pas. */
+	/** Toute une équipe morte : le combat continue (ses poireaux reviendront), et sans capture c'est nul. */
 	@Test
-	public void wholeTeamDeadLoses() throws Exception {
+	public void wholeTeamDeadKeepsPlaying() throws Exception {
 		start();
 		a1.removeLife(a1.getLife(), 0, b1, DamageType.DIRECT, null, null);
 		a2.removeLife(a2.getLife(), 0, b1, DamageType.DIRECT, null, null);
-		Assert.assertTrue(state.isFinished());
+		Assert.assertFalse(state.isFinished());
 		fight.computeWinner(true);
-		Assert.assertEquals(1, fight.getWinner());
+		Assert.assertEquals(-1, fight.getWinner());
 	}
 
 	/** Au bout des tours sans capture : nul, même si une équipe a plus de vie. */

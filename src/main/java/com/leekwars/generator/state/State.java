@@ -988,9 +988,9 @@ public class State {
 	 */
 	public boolean isFinished() {
 
-		// Capture du drapeau : la capture finit le combat, sinon il dure tant que deux équipes
-		// ont un poireau en vie (une équipe entièrement morte au même instant a perdu)
-		if (isFlagCaptured()) return true;
+		// Capture du drapeau : seule la capture finit le combat, ou la limite de tours. Une équipe
+		// entièrement morte ne perd pas : ses poireaux reviennent FLAG_RESPAWN_TURNS tours plus tard
+		if (type == TYPE_CAPTURE_FLAG) return isFlagCaptured();
 
 		if (type == TYPE_CHEST_HUNT) {
 			// Chest hunt: finished when all chests are dead, or when no player is left to
