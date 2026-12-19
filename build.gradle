@@ -17,6 +17,8 @@ test {
 	testLogging {
 		events "passed", "skipped", "failed"
 		showStandardStreams = true
+		// Le message de l'assertion dans le journal de la CI, pas seulement sa ligne.
+		exceptionFormat = 'full'
 	}
 	// Comme la JVM du worker : chaque exception implicite (indice hors tableau, null) remplit sa pile.
 	// Une exception rattrapee sur un chemin chaud coute alors des microsecondes, que l'option par
@@ -29,17 +31,24 @@ test {
 }
 
 // Répartition sur plusieurs runners en CI (-PtestShard=<index>/<total>), cf gradle/test-shards.gradle.
-// Poids : secondes mesurées sur une exécution complète, pour équilibrer les parts. TestPolyglotDoS
-// pèse à lui seul ~40 % de la suite : coupé par motif de méthode.
-ext.testShardSplits = ['test.TestPolyglotDoS': ['python*', 'js*']]
-// La part 0 construit aussi le jar et lance les tests d'intégration (~20 s de CI, ~60 à cette échelle).
-ext.testShardReserve = 60
+// Poids : secondes de CI par classe (journal du run 50543181665, 19/12), pour équilibrer les parts.
+// Les tests Quantum, sautés en CI, n'ont pas de poids. TestPolyglotDoS et
+// TestPolyglotRamBudget font à eux deux plus de la moitié de la suite : coupés par motif de méthode,
+// ce qui sépare aussi les tests de RAM qui chargent la machine.
+ext.testShardSplits = [
+	'test.TestPolyglotDoS': ['python*', 'js*'],
+	'test.TestPolyglotRamBudget': ['mapUnderTheCapIsNotCutBesideAFillingAI', 'mapUnderTheCapIsNotCutAfterAFilledIsolate'],
+]
+// La part 0 construit aussi le jar et lance les tests d'intégration (~45 s de CI).
+ext.testShardReserve = 45
 ext.testShardWeights = [
-	'test.TestPolyglotDoS.python*': 143, 'test.TestPolyglotDoS.js*': 91, 'test.TestPolyglotDoS': 66,
-	'test.TestQuantumFight': 116, 'test.TestQuantumDuel': 114, 'test.TestCompileStackOverflow': 34,
-	'test.TestPolyglotHooks': 22, 'test.TestPolyglotSandboxLeak': 18, 'test.TestPolyglotNativeOps': 15,
-	'test.TestPolyglotObjectApi': 12, 'test.TestBenchLanguages': 12, 'test.TestPolyglotSecurity': 7,
-	'test.TestPythonFight': 7, 'test.TestPolyglotHostCell': 6, 'test.TestBenchAnalyze': 5,
+	'test.TestPolyglotRamBudget.mapUnderTheCapIsNotCutBesideAFillingAI': 35,
+	'test.TestPolyglotRamBudget.mapUnderTheCapIsNotCutAfterAFilledIsolate': 21, 'test.TestPolyglotRamBudget': 34,
+	'test.TestPolyglotDoS.python*': 26, 'test.TestPolyglotDoS.js*': 27, 'test.TestPolyglotDoS': 15,
+	'test.TestPolyglotObjectApi': 19, 'test.TestPolyglotNativeOps': 17, 'test.TestPolyglotSandboxLeak': 13,
+	'test.TestPolyglotSecurity': 8, 'test.TestPolyglotHostCell': 6, 'test.TestPolyglotMultiFile': 5,
+	'test.TestPolyglotConsoleRepl': 4, 'test.TestLoadoutObject': 3, 'test.TestTypeScriptMultiFile': 3,
+	'test.TestPolyglotHooks': 3,
 ]
 apply from: 'gradle/test-shards.gradle'
 
