@@ -145,19 +145,9 @@ public class Map {
 					if (c != null && c.available(map)) {
 						int size = state.getRandom().getInt(1, 2);
 						int type = state.getRandom().getInt(0, 2);
-						if (size == 2) {
-							Cell c2 = map.getCellByDir(c, Pathfinding.EAST);
-							Cell c3 = map.getCellByDir(c, Pathfinding.SOUTH);
-							Cell c4 = map.getCellByDir(c3, Pathfinding.EAST);
-							if (c2 == null || c3 == null || c4 == null || !c2.available(map) || !c3.available(map) || !c4.available(map))
-								size = 1;
-							else {
-								c2.setObstacle(0, -1);
-								c3.setObstacle(0, -2);
-								c4.setObstacle(0, -3);
-							}
-						}
-						c.setObstacle(type, size);
+						Cell[] block = size == 2 ? map.block(c) : null;
+						if (block != null && map.available(block)) map.setBlock(block, type);
+						else c.setObstacle(type, 1);
 					}
 				}
 				state.placeFlags(map);
@@ -702,18 +692,62 @@ public class Map {
 	}
 
 	/**
-	 * Capture du drapeau : obstacles d'une case posés par paires symétriques par rapport au centre,
-	 * pour que les deux camps se valent.
+	 * Capture du drapeau : obstacles posés par paires symétriques par rapport au centre, pour que
+	 * les deux camps se valent. Une case ou un bloc de 2x2, comme sur les autres cartes.
 	 */
 	void placeMirroredObstacles(State state, int count) {
 		for (int i = 0; i < count / 2; i++) {
 			Cell c = getCell(state.getRandom().getInt(0, nb_cells - 1));
-			Cell mirror = c == null ? null : mirror(c);
+			int size = state.getRandom().getInt(1, 2);
 			int type = state.getRandom().getInt(0, 2);
-			if (c == null || mirror == null || c == mirror || !c.available(this) || !mirror.available(this)) continue;
+			if (c == null) continue;
+			if (size == 2 && placeMirroredBlock(c, type)) continue;
+			Cell mirror = mirror(c);
+			if (mirror == null || c == mirror || !c.available(this) || !mirror.available(this)) continue;
 			c.setObstacle(type, 1);
 			mirror.setObstacle(type, 1);
 		}
+	}
+
+	/**
+	 * Un bloc de 2x2 ancré en `c` et son symétrique, ancré sur le symétrique de son coin opposé.
+	 * Faux, sans rien poser, si l'un des deux sort de la carte, touche une case prise ou
+	 * chevauche l'autre : on se rabat alors sur une case seule.
+	 */
+	private boolean placeMirroredBlock(Cell c, int type) {
+		Cell[] block = block(c);
+		if (block == null) return false;
+		Cell[] mirrored = block(mirror(block[3]));
+		if (mirrored == null || !available(block) || !available(mirrored)) return false;
+		for (Cell a : block) {
+			for (Cell b : mirrored) if (a == b) return false;
+		}
+		setBlock(block, type);
+		setBlock(mirrored, type);
+		return true;
+	}
+
+	private boolean available(Cell[] cells) {
+		for (Cell c : cells) if (!c.available(this)) return false;
+		return true;
+	}
+
+	/** Pose un obstacle de 2x2 sur les cases d'un `block` : l'ancre porte le type, les trois autres la renvoient à elle. */
+	private void setBlock(Cell[] block, int type) {
+		block[0].setObstacle(type, 2);
+		block[1].setObstacle(0, -1);
+		block[2].setObstacle(0, -2);
+		block[3].setObstacle(0, -3);
+	}
+
+	/** Les cases d'un bloc de 2x2 ancré en `c` (c, est, sud, sud-est), null s'il sort de la carte. */
+	private Cell[] block(Cell c) {
+		if (c == null) return null;
+		Cell east = getCellByDir(c, Pathfinding.EAST);
+		Cell south = getCellByDir(c, Pathfinding.SOUTH);
+		Cell southEast = getCellByDir(south, Pathfinding.EAST);
+		if (east == null || south == null || southEast == null) return null;
+		return new Cell[] { c, east, south, southEast };
 	}
 
 	/**
