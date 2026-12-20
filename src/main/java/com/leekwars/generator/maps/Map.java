@@ -139,7 +139,6 @@ public class Map {
 				map.state = state;
 
 				if (chess >= 0) ChessMap.place(map, chess, state, obstacles_count / 3);
-				else if (state.getType() == State.TYPE_CAPTURE_FLAG) map.placeMirroredObstacles(state, obstacles_count);
 				else for (int i = 0; i < obstacles_count; i++) {
 					Cell c = map.getCell(state.getRandom().getInt(0, map.getNbCell()));
 					if (c != null && c.available(map)) {
@@ -689,42 +688,6 @@ public class Map {
 			}
 		}
 		return cells;
-	}
-
-	/**
-	 * Capture du drapeau : obstacles posés par paires symétriques par rapport au centre, pour que
-	 * les deux camps se valent. Une case ou un bloc de 2x2, comme sur les autres cartes.
-	 */
-	void placeMirroredObstacles(State state, int count) {
-		for (int i = 0; i < count / 2; i++) {
-			Cell c = getCell(state.getRandom().getInt(0, nb_cells - 1));
-			int size = state.getRandom().getInt(1, 2);
-			int type = state.getRandom().getInt(0, 2);
-			if (c == null) continue;
-			if (size == 2 && placeMirroredBlock(c, type)) continue;
-			Cell mirror = mirror(c);
-			if (mirror == null || c == mirror || !c.available(this) || !mirror.available(this)) continue;
-			c.setObstacle(type, 1);
-			mirror.setObstacle(type, 1);
-		}
-	}
-
-	/**
-	 * Un bloc de 2x2 ancré en `c` et son symétrique, ancré sur le symétrique de son coin opposé.
-	 * Faux, sans rien poser, si l'un des deux sort de la carte, touche une case prise ou
-	 * chevauche l'autre : on se rabat alors sur une case seule.
-	 */
-	private boolean placeMirroredBlock(Cell c, int type) {
-		Cell[] block = block(c);
-		if (block == null) return false;
-		Cell[] mirrored = block(mirror(block[3]));
-		if (mirrored == null || !available(block) || !available(mirrored)) return false;
-		for (Cell a : block) {
-			for (Cell b : mirrored) if (a == b) return false;
-		}
-		setBlock(block, type);
-		setBlock(mirrored, type);
-		return true;
 	}
 
 	private boolean available(Cell[] cells) {

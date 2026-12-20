@@ -424,31 +424,6 @@ public class TestCaptureFlag extends FightTestBase {
 		}
 	}
 
-	/**
-	 * Obstacles symétriques par rapport au centre, blocs de 2x2 compris : une case d'un bloc a pour
-	 * symétrique la case opposée du bloc symétrique (ancre ↔ coin sud-est, est ↔ sud).
-	 */
-	@Test
-	public void obstaclesAreMirrored() throws Exception {
-		int blocks = 0;
-		for (int seed = 1; seed <= 20; seed++) {
-			setUp();
-			fight.getState().seed(seed);
-			start();
-			for (int id = 0; id < map.getNbCell(); id++) {
-				Cell c = map.getCell(id);
-				Cell m = map.mirror(c);
-				Assert.assertEquals("graine " + seed + ", case " + c.getId(), c.isWalkable(), m.isWalkable());
-				if (c.isWalkable()) continue;
-				int size = c.getObstacleSize();
-				int expected = switch (size) { case 2 -> -3; case -3 -> 2; case -1 -> -2; case -2 -> -1; default -> size; };
-				Assert.assertEquals("graine " + seed + ", case " + c.getId(), expected, m.getObstacleSize());
-				if (size == 2) blocks++;
-			}
-		}
-		Assert.assertTrue("aucun bloc de 2x2 sur 20 cartes", blocks > 0);
-	}
-
 	/** Quelle que soit la graine : zones dégagées, drapeaux à leur centre, chaque poireau sur une case. */
 	@Test
 	public void mapIsValidForManySeeds() throws Exception {
