@@ -101,10 +101,8 @@ public class Generator {
 		Log.i(TAG, "Analyze file " + ai + "..." + ai.hashCode());
 		try {
 			long t = System.currentTimeMillis();
+			// Trop d'erreurs (TOO_MUCH_ERRORS) : déjà dans le résultat montré au joueur, pas une erreur serveur
 			var result = IACompiler.analyzeWithIncludes(ai);
-			for (var ep : result.perEntrypoint.values()) {
-				if (ep.tooMuchErrors != null) report(ep.tooMuchErrors, -1, farmer, ai);
-			}
 			long time = System.currentTimeMillis() - t;
 			Log.s(TAG, "Time: " + ((double) time / 1000) + " seconds");
 			return result;
@@ -137,9 +135,6 @@ public class Generator {
 			long time = System.currentTimeMillis() - t;
 			Log.s(TAG, "Time: " + ((double) time / 1000) + " seconds");
 			Log.s(TAG, "Analyze success!");
-			if (result.tooMuchErrors != null) {
-				report(result.tooMuchErrors, -1, farmer, ai);
-			}
 			return result;
 		} catch (StackOverflowError e) {
 			Log.e(TAG, "AI " + ai + " not compiled: compiler stack overflow");
