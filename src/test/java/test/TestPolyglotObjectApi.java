@@ -272,8 +272,9 @@ public class TestPolyglotObjectApi extends FightTestBase {
 			// La zone alliée contient le drapeau allié (au centre), pas l'ennemi
 			Assert.assertEquals(Boolean.TRUE, eval(sb, "Fight.getAlliedFlagZone().some(c => c.id === Fight.getAlliedFlag().cell.id)"
 				+ " && !Fight.getAlliedFlagZone().some(c => c.id === Fight.getEnemyFlag().cell.id);"));
-			// Le drapeau n'est pas un ennemi : absent de getEnemies()
-			Assert.assertEquals(Boolean.TRUE, eval(sb, "!Fight.getEnemies().some(e => e.id === Fight.getEnemyFlag().id);"));
+			// Le drapeau adverse est parmi les ennemis, le sien parmi les alliés, comme une tourelle
+			Assert.assertEquals(Boolean.TRUE, eval(sb, "Fight.getEnemies().some(e => e.id === Fight.getEnemyFlag().id)"
+				+ " && Fight.getAllies().some(e => e.id === Fight.getAlliedFlag().id);"));
 
 			Assert.assertEquals((long) enemyFlag.getFId(), ((Number) evalPy(sb, "Fight.getEnemyFlag().id")).longValue());
 			Assert.assertEquals(Boolean.TRUE, evalPy(sb, "Fight.getEnemyFlag().entityType == Entity.Type.FLAG and Fight.Type.CAPTURE_FLAG == 8"));

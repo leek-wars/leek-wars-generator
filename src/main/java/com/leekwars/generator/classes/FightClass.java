@@ -39,7 +39,7 @@ public class FightClass {
 	public static long getNearestEnemy(EntityAI ai) throws LeekRunException {
 		if (ai.getEntity().getCell() == null)
 			return -1;
-		var entities = ai.getState().getEnemiesEntities(ai.getEntity().getTeam());
+		var entities = ai.getState().getEnemiesEntitiesForAI(ai.getEntity().getTeam(), false);
 
 		int dist = -1;
 		Entity nearest = null;
@@ -63,7 +63,7 @@ public class FightClass {
 	public static long getFarthestEnemy(EntityAI ai) throws LeekRunException {
 		if (ai.getEntity().getCell() == null)
 			return -1;
-		var entities = ai.getState().getEnemiesEntities(ai.getEntity().getTeam());
+		var entities = ai.getState().getEnemiesEntitiesForAI(ai.getEntity().getTeam(), false);
 
 		int dist = -1;
 		Entity farest = null;
@@ -101,7 +101,7 @@ public class FightClass {
 
 	public static LegacyArrayLeekValue getAliveEnemies_v1_3(EntityAI ai) throws LeekRunException {
 		var result = new LegacyArrayLeekValue(ai);
-		for (var e : ai.getState().getAllEntities(false)) {
+		for (var e : ai.getState().getAllEntitiesForAI(false)) {
 			if (e.getTeam() != ai.getEntity().getTeam()) {
 				result.push(ai, (long) e.getFId());
 			}
@@ -111,7 +111,7 @@ public class FightClass {
 
 	public static ArrayLeekValue getAliveEnemies(EntityAI ai) throws LeekRunException {
 		var result = new ArrayLeekValue(ai);
-		for (var e : ai.getState().getAllEntities(false)) {
+		for (var e : ai.getState().getAllEntitiesForAI(false)) {
 			if (e.getTeam() != ai.getEntity().getTeam()) {
 				result.push(ai, (long) e.getFId());
 			}
@@ -121,7 +121,7 @@ public class FightClass {
 
 	public static long getAliveEnemiesCount(EntityAI ai) throws LeekRunException {
 		long count = 0;
-		for (var e : ai.getState().getAllEntities(false)) {
+		for (var e : ai.getState().getAllEntitiesForAI(false)) {
 			if (e.getTeam() != ai.getEntity().getTeam()) {
 				count++;
 			}
@@ -131,7 +131,7 @@ public class FightClass {
 
 	public static LegacyArrayLeekValue getDeadEnemies_v1_3(EntityAI ai) throws LeekRunException {
 		var result = new LegacyArrayLeekValue(ai);
-		for (var e : ai.getState().getAllEntities(true)) {
+		for (var e : ai.getState().getAllEntitiesForAI(true)) {
 			if (e.getTeam() != ai.getEntity().getTeam() && e.isDead()) {
 				result.push(ai, (long) e.getFId());
 			}
@@ -141,7 +141,7 @@ public class FightClass {
 
 	public static ArrayLeekValue getDeadEnemies(EntityAI ai) throws LeekRunException {
 		var result = new ArrayLeekValue(ai);
-		for (var e : ai.getState().getAllEntities(true)) {
+		for (var e : ai.getState().getAllEntitiesForAI(true)) {
 			if (e.getTeam() != ai.getEntity().getTeam() && e.isDead()) {
 				result.push(ai, (long) e.getFId());
 			}
@@ -151,7 +151,7 @@ public class FightClass {
 
 	public static long getDeadEnemiesCount(EntityAI ai) throws LeekRunException {
 		long count = 0;
-		for (var e : ai.getState().getAllEntities(true)) {
+		for (var e : ai.getState().getAllEntitiesForAI(true)) {
 			if (e.getTeam() != ai.getEntity().getTeam() && e.isDead()) {
 				count++;
 			}
@@ -161,7 +161,7 @@ public class FightClass {
 
 	public static LegacyArrayLeekValue getEnemies_v1_3(EntityAI ai) throws LeekRunException {
 		var result = new LegacyArrayLeekValue(ai);
-		for (var e : ai.getState().getEnemiesEntities(ai.getEntity().getTeam(), true)) {
+		for (var e : ai.getState().getEnemiesEntitiesForAI(ai.getEntity().getTeam(), true)) {
 			result.push(ai, (long) e.getFId());
 		}
 		return result;
@@ -169,7 +169,7 @@ public class FightClass {
 
 	public static ArrayLeekValue getEnemies(EntityAI ai) throws LeekRunException {
 		var result = new ArrayLeekValue(ai);
-		for (var e : ai.getState().getEnemiesEntities(ai.getEntity().getTeam(), true)) {
+		for (var e : ai.getState().getEnemiesEntitiesForAI(ai.getEntity().getTeam(), true)) {
 			result.push(ai, (long) e.getFId());
 		}
 		return result;
@@ -179,14 +179,14 @@ public class FightClass {
 		// Masque de beforeFight (EntityClass.resolveStatTarget) : la vie d'autrui n'y est pas lisible
 		if (ai.isInBeforeFightHook()) return 0;
 		int life = 0;
-		for (var e : ai.getState().getEnemiesEntities(ai.getEntity().getTeam())) {
+		for (var e : ai.getState().getEnemiesEntitiesForAI(ai.getEntity().getTeam(), false)) {
 			life += e.getLife();
 		}
 		return life;
 	}
 
 	public static long getEnemiesCount(EntityAI ai) throws LeekRunException {
-		return ai.getState().getEnemiesEntities(ai.getEntity().getTeam(), true).size();
+		return ai.getState().getEnemiesEntitiesForAI(ai.getEntity().getTeam(), true).size();
 	}
 
 	public static Long getAlliedTurret(EntityAI ai) {
@@ -257,7 +257,7 @@ public class FightClass {
 	public static long getNearestAlly(EntityAI ai) throws LeekRunException {
 		if (ai.getEntity().getCell() == null)
 			return -1;
-		var entities = ai.getState().getTeamEntities(ai.getEntity().getTeam());
+		var entities = ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), false);
 		int dist = -1;
 		Entity nearest = null;
 		for (var l : entities) {
@@ -274,7 +274,7 @@ public class FightClass {
 
 	public static long getFarestAlly(EntityAI ai) throws LeekRunException {
 		if (ai.getEntity().getCell() == null) return -1;
-		var entities = ai.getState().getTeamEntities(ai.getEntity().getTeam());
+		var entities = ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), false);
 		int dist = -1;
 		Entity farest = null;
 		for (var l : entities) {
@@ -291,7 +291,7 @@ public class FightClass {
 
 	public static long getFarthestAlly(EntityAI ai) throws LeekRunException {
 		if (ai.getEntity().getCell() == null) return -1;
-		var entities = ai.getState().getTeamEntities(ai.getEntity().getTeam());
+		var entities = ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), false);
 		int dist = -1;
 		Entity farest = null;
 		for (var l : entities) {
@@ -308,7 +308,7 @@ public class FightClass {
 
 	public static LegacyArrayLeekValue getAliveAllies_v1_3(EntityAI ai) throws LeekRunException {
 		var retour = new LegacyArrayLeekValue(ai);
-		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam())) {
+		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), false)) {
 			retour.push(ai, (long) l.getFId());
 		}
 		return retour;
@@ -316,19 +316,19 @@ public class FightClass {
 
 	public static ArrayLeekValue getAliveAllies(EntityAI ai) throws LeekRunException {
 		var retour = new ArrayLeekValue(ai);
-		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam())) {
+		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), false)) {
 			retour.push(ai, (long) l.getFId());
 		}
 		return retour;
 	}
 
 	public static long getAliveAlliesCount(EntityAI ai) throws LeekRunException {
-		return ai.getState().getTeamEntities(ai.getEntity().getTeam()).size();
+		return ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), false).size();
 	}
 
 	public static LegacyArrayLeekValue getDeadAllies_v1_3(EntityAI ai) throws LeekRunException {
 		var retour = new LegacyArrayLeekValue(ai);
-		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam(), true)) {
+		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), true)) {
 			if (l.isDead()) {
 				retour.push(ai, (long) l.getFId());
 			}
@@ -338,7 +338,7 @@ public class FightClass {
 
 	public static ArrayLeekValue getDeadAllies(EntityAI ai) throws LeekRunException {
 		var retour = new ArrayLeekValue(ai);
-		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam(), true)) {
+		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), true)) {
 			if (l.isDead()) {
 				retour.push(ai, (long) l.getFId());
 			}
@@ -348,7 +348,7 @@ public class FightClass {
 
 	public static long getDeadAlliesCount(EntityAI ai) throws LeekRunException {
 		long nb = 0;
-		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam(), true)) {
+		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), true)) {
 			if (l.isDead())
 				nb++;
 		}
@@ -357,7 +357,7 @@ public class FightClass {
 
 	public static LegacyArrayLeekValue getAllies_v1_3(EntityAI ai) throws LeekRunException {
 		var retour = new LegacyArrayLeekValue(ai);
-		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam(), true)) {
+		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), true)) {
 			retour.push(ai, (long) l.getFId());
 		}
 		return retour;
@@ -365,20 +365,20 @@ public class FightClass {
 
 	public static ArrayLeekValue getAllies(EntityAI ai) throws LeekRunException {
 		var retour = new ArrayLeekValue(ai);
-		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam(), true)) {
+		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), true)) {
 			retour.push(ai, (long) l.getFId());
 		}
 		return retour;
 	}
 
 	public static long getAlliesCount(EntityAI ai) throws LeekRunException {
-		return ai.getState().getTeamEntities(ai.getEntity().getTeam(), true).size();
+		return ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), true).size();
 	}
 
 	public static long getAlliesLife(EntityAI ai) {
 		if (ai.isInBeforeFightHook()) return ai.getEntity().getLife();
 		int life = 0;
-		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam())) {
+		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), false)) {
 			life += l.getLife();
 		}
 		return life;
@@ -1300,7 +1300,7 @@ public class FightClass {
 	 */
 	public static Long getNearestEnemyTo(EntityAI ai, long leek_id) {
 
-		var entities = ai.getState().getEnemiesEntities(ai.getEntity().getTeam());
+		var entities = ai.getState().getEnemiesEntitiesForAI(ai.getEntity().getTeam(), false);
 
 		var entity = ai.getFight().getEntity(leek_id);
 		if (entity == null || entity.getCell() == null)
@@ -1332,7 +1332,7 @@ public class FightClass {
 	 */
 	public static Long getNearestEnemyToCell(EntityAI ai, long cell_id) {
 
-		var entities = ai.getState().getEnemiesEntities(ai.getEntity().getTeam());
+		var entities = ai.getState().getEnemiesEntitiesForAI(ai.getEntity().getTeam(), false);
 
 		Cell cell = ai.getState().getMap().getCell((int) cell_id);
 		if (cell == null)
@@ -1359,7 +1359,7 @@ public class FightClass {
 	 * @return Allié le plus proche
 	 */
 	public static Long getNearestAllyTo(EntityAI ai, long leek_id) {
-		var entities = ai.getState().getTeamEntities(ai.getEntity().getTeam());
+		var entities = ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), false);
 		var entity = ai.getFight().getEntity(leek_id);
 		if (entity == null || entity.getCell() == null)
 			return null;
@@ -1387,7 +1387,7 @@ public class FightClass {
 	 * @return C le plus proche
 	 */
 	public static Long getNearestAllyToCell(EntityAI ai, long cell_id) {
-		var entities = ai.getState().getTeamEntities(ai.getEntity().getTeam());
+		var entities = ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), false);
 		Cell cell = ai.getState().getMap().getCell((int) cell_id);
 		if (cell == null)
 			return null;

@@ -937,6 +937,41 @@ public class State {
 	}
 
 	/**
+	 * Entités de l'équipe `team` telles que les IA les voient (getAllies, getNearestAlly…) : en
+	 * Capture du drapeau, son drapeau en plus, comme une tourelle. Le moteur ne le range dans
+	 * aucune équipe (ordre de jeu, fin du combat) : il passe par getTeamEntities.
+	 */
+	public List<Entity> getTeamEntitiesForAI(int team, boolean dead) {
+		var entities = getTeamEntities(team, dead);
+		Entity flag = getFlag(team);
+		if (flag == null) return entities;
+		var withFlag = new ArrayList<Entity>(entities.size() + 1);
+		withFlag.addAll(entities);
+		withFlag.add(flag);
+		return withFlag;
+	}
+
+	/** Ennemis de `team` vus par les IA : drapeau adverse compris (cf. getTeamEntitiesForAI). */
+	public List<Entity> getEnemiesEntitiesForAI(int team, boolean dead) {
+		if (flags.isEmpty()) return getEnemiesEntities(team, dead);
+		List<Entity> enemies = new ArrayList<Entity>();
+		for (int t = 0; t < teams.size(); ++t) {
+			if (t != team) enemies.addAll(getTeamEntitiesForAI(t, dead));
+		}
+		return enemies;
+	}
+
+	/** Toutes les entités vues par les IA : drapeaux compris (cf. getTeamEntitiesForAI). */
+	public List<Entity> getAllEntitiesForAI(boolean dead) {
+		if (flags.isEmpty()) return getAllEntities(dead);
+		List<Entity> all = new ArrayList<Entity>();
+		for (int t = 0; t < teams.size(); ++t) {
+			all.addAll(getTeamEntitiesForAI(t, dead));
+		}
+		return all;
+	}
+
+	/**
 	 * Un drapeau vient d'être déplacé par `capturer` (Flag.onMoved : glissade ou permutation) :
 	 * arrêté dans la zone de l'autre équipe, elle a gagné.
 	 */

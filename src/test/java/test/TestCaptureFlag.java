@@ -30,7 +30,7 @@ import leekscript.compiler.Options;
  * Capture du drapeau : drapeaux et zones posés avec la carte, capture quand le drapeau adverse
  * s'arrête dans la zone (Gant de boxe, Grappin, Inversion), pas quand il ne fait que la traverser,
  * retour des morts dans leur zone, défaite d'une équipe entièrement morte, nul au bout des tours,
- * drapeaux invisibles pour getEnemies().
+ * drapeaux vus par les IA parmi les alliés et les ennemis (getAllies(), getEnemies() et cie).
  */
 public class TestCaptureFlag extends FightTestBase {
 
@@ -119,10 +119,15 @@ public class TestCaptureFlag extends FightTestBase {
 		Assert.assertEquals(map.getNbCell() - 1, zone0.get(0).getId() + zone1.get(0).getId());
 		for (Cell c : zone0) Assert.assertTrue(c.isWalkable());
 		for (Cell c : zone1) Assert.assertTrue(c.isWalkable());
-		// Hors des équipes : ni dans l'ordre de jeu, ni ennemis de personne
+		// Hors des équipes du moteur (ni dans l'ordre de jeu, ni dans ses listes), mais dans celles
+		// que voient les IA, comme une tourelle
 		Assert.assertFalse(state.getOrder().getEntities().contains(flagOf(0)));
 		Assert.assertFalse(state.getEnemiesEntities(0).contains(flagOf(1)));
 		Assert.assertFalse(state.getAllEntities(true).contains(flagOf(1)));
+		Assert.assertTrue(state.getEnemiesEntitiesForAI(0, false).contains(flagOf(1)));
+		Assert.assertFalse(state.getEnemiesEntitiesForAI(0, false).contains(flagOf(0)));
+		Assert.assertTrue(state.getTeamEntitiesForAI(0, true).contains(flagOf(0)));
+		Assert.assertTrue(state.getAllEntitiesForAI(false).containsAll(state.getFlags()));
 	}
 
 	@Test
@@ -379,11 +384,18 @@ public class TestCaptureFlag extends FightTestBase {
 		Entity ally = flagOf(0), enemy = flagOf(1);
 		Assert.assertEquals(String.valueOf(ally.getFId()), eval(5, "getAlliedFlag()"));
 		Assert.assertEquals(String.valueOf(enemy.getFId()), eval(5, "getEnemyFlag()"));
-		for (String list : new String[] { "getEnemies()", "getAliveEnemies()", "getAllies()" }) {
-			Assert.assertEquals(list, "0", run(5, "var n = 0; for (var e in " + list + ") { if (e == getEnemyFlag() || e == getAlliedFlag()) n++; } return n;"));
+		// Chaque drapeau est vu dans son camp, comme une tourelle
+		for (String list : new String[] { "getEnemies()", "getAliveEnemies()" }) {
+			Assert.assertEquals(list, "1", run(5, "var n = 0; for (var e in " + list + ") { if (e == getEnemyFlag()) n++; if (e == getAlliedFlag()) n += 10; } return n;"));
 		}
-		// Deux alliés (dont soi) et deux ennemis, sans les drapeaux
-		Assert.assertEquals("4", run(5, "var n = 0; for (var e in getEnemies()) n++; for (var e in getAllies()) n++; return n;"));
+		for (String list : new String[] { "getAllies()", "getAliveAllies()" }) {
+			Assert.assertEquals(list, "1", run(5, "var n = 0; for (var e in " + list + ") { if (e == getAlliedFlag()) n++; if (e == getEnemyFlag()) n += 10; } return n;"));
+		}
+		// Deux alliés (dont soi) et deux ennemis, plus un drapeau de chaque côté
+		Assert.assertEquals("6", run(5, "var n = 0; for (var e in getEnemies()) n++; for (var e in getAllies()) n++; return n;"));
+		Assert.assertEquals("3", eval(5, "getEnemiesCount()"));
+		Assert.assertEquals("3", eval(5, "getAliveAlliesCount()"));
+		Assert.assertEquals("0", eval(5, "getDeadEnemiesCount()"));
 		Assert.assertEquals("true", eval(5, "getType(getEnemyFlag()) == ENTITY_FLAG"));
 		Assert.assertEquals("true", eval(5, "isEnemy(getEnemyFlag()) && isAlly(getAlliedFlag())"));
 		Assert.assertEquals("true", eval(5, "getFightType() == FIGHT_TYPE_CAPTURE_FLAG"));

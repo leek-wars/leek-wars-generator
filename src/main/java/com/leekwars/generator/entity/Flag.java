@@ -7,9 +7,10 @@ import com.leekwars.generator.items.Item;
 import com.leekwars.generator.state.Entity;
 
 /**
- * Drapeau d'une équipe, en Capture du drapeau. Il n'appartient à aucune équipe du combat (pas
- * d'IA, pas de tour, absent de getEnemies() et cie) : son équipe, getTeam(), n'est que celle
- * qui le possède. Invincible, il ignore tout effet sauf la permutation et l'état Dense
+ * Drapeau d'une équipe, en Capture du drapeau. Le moteur ne le range dans aucune équipe (pas
+ * d'IA, pas de tour) : son équipe, getTeam(), est celle qui le possède, et les IA le voient parmi
+ * ses entités comme une tourelle (getAllies(), getEnemies() et cie, cf.
+ * State.getTeamEntitiesForAI). Invincible, il ignore tout effet sauf la permutation et l'état Dense
  * (acceptsEffect) ; poussées, attractions et repoussées ne passent pas par un effet, elles le
  * déplacent directement.
  */
