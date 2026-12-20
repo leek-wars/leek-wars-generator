@@ -131,7 +131,7 @@ public class FightClass {
 
 	public static LegacyArrayLeekValue getDeadEnemies_v1_3(EntityAI ai) throws LeekRunException {
 		var result = new LegacyArrayLeekValue(ai);
-		for (var e : ai.getState().getAllEntitiesForAI(true)) {
+		for (var e : ai.getState().getAllEntities(true)) {
 			if (e.getTeam() != ai.getEntity().getTeam() && e.isDead()) {
 				result.push(ai, (long) e.getFId());
 			}
@@ -141,7 +141,7 @@ public class FightClass {
 
 	public static ArrayLeekValue getDeadEnemies(EntityAI ai) throws LeekRunException {
 		var result = new ArrayLeekValue(ai);
-		for (var e : ai.getState().getAllEntitiesForAI(true)) {
+		for (var e : ai.getState().getAllEntities(true)) {
 			if (e.getTeam() != ai.getEntity().getTeam() && e.isDead()) {
 				result.push(ai, (long) e.getFId());
 			}
@@ -151,7 +151,7 @@ public class FightClass {
 
 	public static long getDeadEnemiesCount(EntityAI ai) throws LeekRunException {
 		long count = 0;
-		for (var e : ai.getState().getAllEntitiesForAI(true)) {
+		for (var e : ai.getState().getAllEntities(true)) {
 			if (e.getTeam() != ai.getEntity().getTeam() && e.isDead()) {
 				count++;
 			}
@@ -328,7 +328,7 @@ public class FightClass {
 
 	public static LegacyArrayLeekValue getDeadAllies_v1_3(EntityAI ai) throws LeekRunException {
 		var retour = new LegacyArrayLeekValue(ai);
-		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), true)) {
+		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam(), true)) {
 			if (l.isDead()) {
 				retour.push(ai, (long) l.getFId());
 			}
@@ -338,7 +338,7 @@ public class FightClass {
 
 	public static ArrayLeekValue getDeadAllies(EntityAI ai) throws LeekRunException {
 		var retour = new ArrayLeekValue(ai);
-		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), true)) {
+		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam(), true)) {
 			if (l.isDead()) {
 				retour.push(ai, (long) l.getFId());
 			}
@@ -348,7 +348,7 @@ public class FightClass {
 
 	public static long getDeadAlliesCount(EntityAI ai) throws LeekRunException {
 		long nb = 0;
-		for (var l : ai.getState().getTeamEntitiesForAI(ai.getEntity().getTeam(), true)) {
+		for (var l : ai.getState().getTeamEntities(ai.getEntity().getTeam(), true)) {
 			if (l.isDead())
 				nb++;
 		}

@@ -951,23 +951,15 @@ public class State {
 		return withFlag;
 	}
 
-	/** Ennemis de `team` vus par les IA : drapeau adverse compris (cf. getTeamEntitiesForAI). */
+	/** Ennemis de `team` vus par les IA : drapeau adverse compris (la Capture du drapeau se joue à deux). */
 	public List<Entity> getEnemiesEntitiesForAI(int team, boolean dead) {
-		if (flags.isEmpty()) return getEnemiesEntities(team, dead);
-		List<Entity> enemies = new ArrayList<Entity>();
-		for (int t = 0; t < teams.size(); ++t) {
-			if (t != team) enemies.addAll(getTeamEntitiesForAI(t, dead));
-		}
-		return enemies;
+		return teams.size() == 2 ? getTeamEntitiesForAI(1 - team, dead) : getEnemiesEntities(team, dead);
 	}
 
-	/** Toutes les entités vues par les IA : drapeaux compris (cf. getTeamEntitiesForAI). */
+	/** Toutes les entités vues par les IA : drapeaux compris, en fin de liste (ils ne meurent pas). */
 	public List<Entity> getAllEntitiesForAI(boolean dead) {
-		if (flags.isEmpty()) return getAllEntities(dead);
-		List<Entity> all = new ArrayList<Entity>();
-		for (int t = 0; t < teams.size(); ++t) {
-			all.addAll(getTeamEntitiesForAI(t, dead));
-		}
+		List<Entity> all = getAllEntities(dead);
+		all.addAll(flags);
 		return all;
 	}
 
