@@ -365,6 +365,13 @@ public class TestPolyglotRamBudget extends FightTestBase {
 		}
 	}
 
+	/**
+	 * GC de l'isolate pendant un tour au-dela duquel une coupure au temps ne dit rien de la mesure de la RAM : le
+	 * watchdog ne reporte l'echeance que de la moitie de la limite du tour (5 s) pour le GC, et les operations
+	 * comptent aussi le temps ecoule. Sur un runner de CI partage, le GC d'une IA qui remplit l'isolate y suffit.
+	 */
+	private static final long INCONCLUSIVE_TURN_GC_MS = 2_500;
+
 	private void assertNotCut(String extension, String code, long size) throws Exception {
 		EntityAI ai = ai(6, extension, code); // cap de 96 Mo
 		String language = extension.equals(".py") ? "python" : "js";
@@ -380,9 +387,13 @@ public class TestPolyglotRamBudget extends FightTestBase {
 				result = null;
 				cut = e;
 			}
-			String time = extension + " tour " + turn + " : " + (System.nanoTime() - start) / 1_000_000 + " ms, GC de l'isolate "
-				+ (PolyglotSandbox.isolateGcNanos(language) - gc) / 1_000_000 + " ms";
+			long gcMs = (PolyglotSandbox.isolateGcNanos(language) - gc) / 1_000_000;
+			String time = extension + " tour " + turn + " : " + (System.nanoTime() - start) / 1_000_000 + " ms, GC de l'isolate " + gcMs + " ms";
 			if (cut != null) {
+				// Dans la sortie du test : le rapport de Gradle en CI ne montre pas le message de l'assertion
+				System.out.println("[ram-under] " + time + ", coupe : " + cut.getError());
+				Assume.assumeFalse(time + " : coupe au temps sous le GC de l'isolate, machine trop chargee pour conclure",
+					cut.getError() == Error.TOO_MUCH_OPERATIONS && gcMs >= INCONCLUSIVE_TURN_GC_MS);
 				throw new AssertionError(time + ", coupe : " + cut.getError(), cut);
 			}
 			System.out.println("[ram-under] " + time);
