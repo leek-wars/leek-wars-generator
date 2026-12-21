@@ -298,22 +298,23 @@ public class TestCaptureFlag extends FightTestBase {
 		Assert.fail("Aucune ligne qui traverse la zone");
 	}
 
-	/** Mort au tour 1, de retour au début du tour 4 dans sa zone, à la moitié de sa vie max. */
+	/** Mort au tour 1, de retour au début du tour 3 dans sa zone, avec toute sa vie max érodée. */
 	@Test
-	public void deadLeekRespawnsInItsZoneAfterThreeTurns() throws Exception {
+	public void deadLeekRespawnsInItsZoneAfterTwoTurns() throws Exception {
 		start();
 		int totalLife = a1.getTotalLife();
-		a1.removeLife(a1.getLife(), 0, b1, DamageType.DIRECT, null, null);
+		a1.removeLife(a1.getLife(), 50, b1, DamageType.DIRECT, null, null);
 		Assert.assertTrue(a1.isDead());
 		Assert.assertFalse("Son équipe a encore un poireau", state.isFinished());
-		while (state.getTurn() < 4) {
+		while (state.getTurn() < 1 + State.FLAG_RESPAWN_TURNS) {
 			Assert.assertTrue(a1.isDead());
 			state.endTurn();
 		}
+		Assert.assertEquals(3, state.getTurn());
 		Assert.assertFalse(a1.isDead());
 		Assert.assertTrue(state.getFlagZone(0).contains(a1.getCell()));
-		Assert.assertEquals(totalLife, a1.getTotalLife());
-		Assert.assertEquals(totalLife / 2, a1.getLife());
+		Assert.assertEquals(totalLife - 50, a1.getTotalLife());
+		Assert.assertEquals(totalLife - 50, a1.getLife());
 		Assert.assertTrue(state.getOrder().getEntities().contains(a1));
 		Assert.assertEquals(1, countActions(Action.RESURRECT, a1));
 	}
@@ -329,7 +330,7 @@ public class TestCaptureFlag extends FightTestBase {
 		Entity killer = first.getTeam() == a1.getTeam() ? b1 : a1;
 		first.removeLife(first.getLife(), 0, killer, DamageType.DIRECT, null, null);
 		Assert.assertTrue(first.isDead());
-		while (state.getTurn() < 4) state.endTurn();
+		while (state.getTurn() < 1 + State.FLAG_RESPAWN_TURNS) state.endTurn();
 		Assert.assertFalse(first.isDead());
 		Assert.assertEquals(first, state.getOrder().current());
 	}

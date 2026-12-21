@@ -101,7 +101,7 @@ public class State {
 	// Capture du drapeau : rayon de la zone de chaque équipe (distance de cases, 13 cases) et
 	// nombre de tours avant qu'un poireau mort revienne dans la sienne
 	public final static int FLAG_ZONE_RADIUS = 2;
-	public final static int FLAG_RESPAWN_TURNS = 3;
+	public final static int FLAG_RESPAWN_TURNS = 2;
 
 	// Summon limit
 	public final static int SUMMON_LIMIT = 8;
@@ -979,7 +979,7 @@ public class State {
 
 	/**
 	 * Début d'un tour : chaque poireau mort depuis FLAG_RESPAWN_TURNS tours revient sur la case
-	 * libre de sa zone la plus proche du centre, avec la moitié de sa vie max (inchangée). Ses
+	 * libre de sa zone la plus proche du centre, avec toute sa vie max (l'érosion subie reste). Ses
 	 * invocations sont perdues. Zone pleine : il réessaie au tour suivant.
 	 */
 	private void respawnDeadLeeks() {
@@ -1005,7 +1005,6 @@ public class State {
 			it.remove();
 			order.addEntityBeforeCurrent(startingIndex(leek), leek);
 			leek.resurrect(leek, 1.0, true);
-			leek.setLife(Math.max(1, leek.getTotalLife() / 2));
 			revive(leek, leek, cell);
 		}
 	}
