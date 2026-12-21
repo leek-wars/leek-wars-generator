@@ -51,7 +51,7 @@ jobs:
       with:
         java-version: '25'
         distribution: 'corretto'
-    - uses: gradle/actions/setup-gradle@v4
+    - uses: gradle/actions/setup-gradle@v6
       with:
         gradle-version: '9.2.1'
         # Un seul job sauve le cache Gradle (les autres ont le même) : moins d'entrées évincées.
@@ -104,7 +104,7 @@ jobs:
       with:
         java-version: '25'
         distribution: 'corretto'
-    - uses: gradle/actions/setup-gradle@v4
+    - uses: gradle/actions/setup-gradle@v6
       with:
         gradle-version: '9.2.1'
     - name: Download custom isolate image
