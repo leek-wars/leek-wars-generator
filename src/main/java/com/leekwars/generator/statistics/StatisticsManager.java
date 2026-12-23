@@ -45,6 +45,8 @@ public interface StatisticsManager {
 	public default void addTimes(Entity current, long time, long operations, long startup) {
 		addTimes(current, time, operations);
 	}
+	/** En fin de combat : GC des isolates JS et Python pendant les exécutions de ses IA, en ns. */
+	public default void addIsolateGc(long nanos) {}
 	public void move(Entity mover, Entity entity, Cell start, List<Cell> path);
 	public void resurrect(Entity caster, Entity target);
 	public Map<Integer, Long> getOperationsByEntity();

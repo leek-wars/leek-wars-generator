@@ -8,6 +8,7 @@ import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -62,7 +63,8 @@ public class PolyglotSandbox implements AutoCloseable {
 	public static final long NO_STATEMENT_LIMIT = 0;
 
 	/**
-	 * Limite memoire TOTALE de l'isolate (par langage), en octets : adresse RESERVEE, committee a la
+	 * Limite memoire TOTALE d'un isolate, en octets, sauf reglage propre au langage (Python, JS) ; en JS, elle fixe
+	 * toujours la RAM maximale d'une IA (cf CONTEXT_ISOLATE_SHARE) : adresse RESERVEE, committee a la
 	 * demande. Une IA n'en retient qu'un quart au plus (cf maxContextHeap), mais la somme
 	 * des caps des combats en cours le depasse : il ne se remplit que si plusieurs IA gourmandes jouent
 	 * en meme temps sur le worker, et la sonde de saturation recycle alors le worker.
@@ -83,18 +85,35 @@ public class PolyglotSandbox implements AutoCloseable {
 	/**
 	 * Part de l'isolate qu'une seule IA peut retenir : il est partage par tous les combats du worker,
 	 * une IA ne doit pas pouvoir le remplir seule. Sur le worker de prod, borne les poireaux de RAM 16
-	 * et plus en JS/TS (1 Go de 4), de RAM 20 et plus en Python (1,25 Go de 5).
+	 * et plus en JS/TS (1 Go, d'un isolate de 2,5 : cf {@link #maxContextHeap}), de RAM 20 et plus en Python (1,25 Go de 5).
 	 */
 	private static final int CONTEXT_ISOLATE_SHARE = 4;
 
-	/** Limite memoire totale de l'isolate de ce langage, en octets. */
+	/**
+	 * Limite memoire de CHAQUE isolate JS (POLYGLOT_JS_MAX_ISOLATE_MB), par defaut {@link #MAX_ISOLATE_MEMORY}.
+	 * A plusieurs isolates JS, elle se regle seule : la RAM d'une IA (cf {@link #maxContextHeap}) n'en depend pas.
+	 */
+	private static final long MAX_JS_ISOLATE_MEMORY = envMegabytes("POLYGLOT_JS_MAX_ISOLATE_MB", MAX_ISOLATE_MEMORY / 1_000_000L);
+
+	/**
+	 * Nombre d'isolates JS entre lesquels les combats se repartissent (POLYGLOT_JS_ISOLATES), 1 par defaut. Le GC
+	 * d'un isolate (Serial, un seul thread) arrete tous ses contextes : des IA qui allouent beaucoup, jouees en
+	 * parallele dans un seul isolate, passent leur temps a s'attendre et n'avancent pas plus vite a 8 qu'a 2.
+	 */
+	private static volatile int jsIsolates = Math.max(1, Integer.parseInt(System.getenv().getOrDefault("POLYGLOT_JS_ISOLATES", "1")));
+
+	/** Limite memoire totale d'un isolate de ce langage, en octets. */
 	private static long isolateMemory(String languageId) {
-		return "python".equals(languageId) ? MAX_PYTHON_ISOLATE_MEMORY : MAX_ISOLATE_MEMORY;
+		return "python".equals(languageId) ? MAX_PYTHON_ISOLATE_MEMORY : "js".equals(languageId) ? MAX_JS_ISOLATE_MEMORY : MAX_ISOLATE_MEMORY;
 	}
 
-	/** Ce qu'un contexte de ce langage peut retenir au plus, en octets, quelle que soit la RAM de l'entite. */
+	/**
+	 * Ce qu'un contexte de ce langage peut retenir au plus, en octets, quelle que soit la RAM de l'entite : la meme
+	 * chose a un ou plusieurs isolates JS, sans depasser la moitie du sien.
+	 */
 	public static long maxContextHeap(String languageId) {
-		return isolateMemory(languageId) / CONTEXT_ISOLATE_SHARE;
+		long share = ("python".equals(languageId) ? MAX_PYTHON_ISOLATE_MEMORY : MAX_ISOLATE_MEMORY) / CONTEXT_ISOLATE_SHARE;
+		return Math.min(share, isolateMemory(languageId) / 2);
 	}
 
 	/** Lit un budget memoire en Mo depuis l'environnement (recalibrage prod sans rebuild), en OCTETS. */
@@ -103,7 +122,7 @@ public class PolyglotSandbox implements AutoCloseable {
 	}
 
 	/** Cap RAM par defaut par contexte (par poireau) si non fourni (probes de validation), en octets. */
-	private static final long DEFAULT_MAX_HEAP_MEMORY = 100_000_000L;
+	static final long DEFAULT_MAX_HEAP_MEMORY = 100_000_000L;
 
 	/** Fragment stable du message GraalVM de depassement de {@code sandbox.MaxHeapMemory}. */
 	private static final String HEAP_LIMIT_MARKER = "heap memory limit";
@@ -237,7 +256,8 @@ public class PolyglotSandbox implements AutoCloseable {
 	/** Valeur de {@code sandbox.MaxStatements}, null sans plafond ({@link #NO_STATEMENT_LIMIT}). */
 	private final String statementLimitOption;
 	/**
-	 * Un Engine (= un isolate) PAR LANGAGE, partage par TOUS les combats de la JVM (statique).
+	 * Les Engines (= isolates), partages par TOUS les combats de la JVM (statique) : un par langage, ou
+	 * plusieurs en JS (cf {@link #jsIsolates}). Cle : le nom de l'isolate, cf {@link #isolateName}.
 	 *
 	 * <p>HISTORIQUE #OOM worker (2026-07) : un Engine etait cree PAR COMBAT et cense etre rendu a
 	 * {@link #close()} via {@code engine.close()}. En pratique la memoire native de l'isolate (~215 Mo
@@ -246,21 +266,95 @@ public class PolyglotSandbox implements AutoCloseable {
 	 *
 	 * <p>GraalVM concoit l'{@link Engine} comme l'objet LOURD partage (il porte l'isolate + le runtime
 	 * compile), les {@link Context} comme les objets JETABLES par unite de travail. On partage donc un
-	 * seul Engine par langage pour toute la JVM (warmup amorti une fois, memoire native bornee par
+	 * nombre fixe d'Engines pour toute la JVM (warmup amorti une fois, memoire native bornee par
 	 * {@code engine.MaxIsolateMemory} au lieu de croitre par combat), et {@link #close()} ne ferme plus
 	 * QUE les contextes du combat. L'isolation entre combats tient toujours : chaque poireau a son
 	 * propre Context (globals separes) avec son propre cap {@code sandbox.MaxHeapMemory}.
 	 */
 	private static final Map<String, Engine> ENGINES = new ConcurrentHashMap<>();
-	/** Contextes de ce sandbox pas encore fermes, et leur langage. */
+	/** Contextes de ce sandbox pas encore fermes, et leur isolate. */
 	private final Map<Context, String> contexts = new ConcurrentHashMap<>();
-	/** Par langage : contextes de combat ouverts et pas encore fermes, tous sandboxes confondus. */
+	/** Par isolate : contextes de combat ouverts et pas encore fermes, tous sandboxes confondus. */
 	private static final Map<String, Integer> LIVE_CONTEXTS = new ConcurrentHashMap<>();
 
-	/** Contextes de combat ouverts par langage, tous combats du processus confondus (journal memoire du worker). */
+	/** Contextes de combat ouverts par isolate (« js », « js#2 », « python »), tous combats du processus confondus. */
 	public static Map<String, Integer> liveContexts() {
 		return new TreeMap<>(LIVE_CONTEXTS);
 	}
+
+	/** Par isolate : sandboxes (combats) qui l'utilisent. Sous son propre verrou. */
+	private static final Map<String, Integer> ISOLATE_SANDBOXES = new HashMap<>();
+	/** Par langage : l'isolate de ce sandbox, choisi a son premier contexte et garde jusqu'a {@link #close()}. */
+	private final Map<String, String> isolates = new ConcurrentHashMap<>();
+
+	/** Nombre d'isolates JS des prochains combats, a la place de POLYGLOT_JS_ISOLATES (tests, bancs). */
+	public static void setJsIsolates(int count) {
+		jsIsolates = Math.max(1, count);
+	}
+
+	/**
+	 * Nom du {@code index}-ieme isolate d'un langage : le langage pour le premier, puis « js#2 », « js#3 »... Envoye
+	 * tel quel a la page admin, qui regroupe par langage sur le « # » : jamais de « : », « , » ni « = ».
+	 */
+	private static String isolateName(String languageId, int index) {
+		return index == 0 ? languageId : languageId + "#" + (index + 1);
+	}
+
+	private static String languageOf(String isolate) {
+		int separator = isolate.indexOf('#');
+		return separator < 0 ? isolate : isolate.substring(0, separator);
+	}
+
+	/** Isolate ou tournent les contextes de ce langage dans ce sandbox ; le premier tant qu'il n'en a cree aucun. */
+	String isolateOf(String languageId) {
+		return isolates.getOrDefault(languageId, languageId);
+	}
+
+	/**
+	 * Attache ce sandbox a l'isolate de ce langage qui sert le moins de combats, hors isolates satures. A egalite le premier : un worker
+	 * peu charge n'en remplit qu'un, ou le code des IA est deja compile. Tous les contextes du combat y vont.
+	 */
+	private String attachIsolate(String languageId) {
+		return isolates.computeIfAbsent(languageId, language -> {
+			int count = "js".equals(language) ? jsIsolates : 1;
+			synchronized (ISOLATE_SANDBOXES) {
+				String best = language;
+				for (int i = 1; i < count; i++) {
+					String isolate = isolateName(language, i);
+					if (SATURATED.contains(isolate)) continue;
+					if (SATURATED.contains(best) || ISOLATE_SANDBOXES.getOrDefault(isolate, 0) < ISOLATE_SANDBOXES.getOrDefault(best, 0)) {
+						best = isolate;
+					}
+				}
+				ISOLATE_SANDBOXES.merge(best, 1, Integer::sum);
+				return best;
+			}
+		});
+	}
+
+	/** GC des isolates pendant les executions des IA de ce sandbox, en ns. Lu et ecrit par le thread du combat. */
+	private long isolateGcNanos;
+
+	/**
+	 * Compte {@code nanos} de GC depuis le debut d'une execution, ou {@link #getIsolateGcNanos} valait {@code counted}. Une execution
+	 * peut en contenir une autre (callback de plante) : son GC, compris dans le sien, ne compte qu'une fois.
+	 */
+	void countIsolateGc(long counted, long nanos) {
+		isolateGcNanos = Math.max(isolateGcNanos, counted + nanos);
+	}
+
+	/** GC des isolates pendant les executions des IA de ce sandbox, en ns : il arrete toutes les IA de l'isolate. */
+	public long getIsolateGcNanos() {
+		return isolateGcNanos;
+	}
+
+	private void detachIsolates() {
+		synchronized (ISOLATE_SANDBOXES) {
+			isolates.values().forEach(isolate -> ISOLATE_SANDBOXES.merge(isolate, -1, Integer::sum));
+			isolates.clear();
+		}
+	}
+
 	/** Cellules des operations hote branchees sur un contexte, rendues au pool une fois ce contexte ferme. */
 	private final Map<Context, HostOperationsCell> hostCells = new ConcurrentHashMap<>();
 
@@ -310,17 +404,17 @@ public class PolyglotSandbox implements AutoCloseable {
 	}
 
 	/**
-	 * Langages dont l'engine n'a pas le compteur d'operations (image officielle, cf engineFor) : rien n'y borne
+	 * Isolates dont l'engine n'a pas le compteur d'operations (image officielle, cf engineFor) : rien n'y borne
 	 * les boucles du joueur, ses contextes gardent donc sandbox.MaxStatements meme sans plafond demande.
 	 */
 	private static final Set<String> WITHOUT_COUNTER = ConcurrentHashMap.newKeySet();
 
-	/** Langages dont l'engine a du basculer en isolate processus externe (cf engineFor). Statique : suit les ENGINES partages. */
+	/** Isolates dont l'engine a du basculer en isolate processus externe (cf engineFor). Statique : suit les ENGINES partages. */
 	private static final Set<String> EXTERNAL_ISOLATES = ConcurrentHashMap.newKeySet();
 
 	/** Vrai si l'engine de ce langage tourne en isolate processus EXTERNE (mode degrade, cf engineFor). */
 	public boolean isExternalIsolate(String languageId) {
-		return EXTERNAL_ISOLATES.contains(languageId);
+		return EXTERNAL_ISOLATES.contains(isolateOf(languageId));
 	}
 
 	/**
@@ -359,13 +453,16 @@ public class PolyglotSandbox implements AutoCloseable {
 	/** Classe d'entree de l'image isolate (libs/js-isolate-resources-linux-amd64.jar). */
 	private static final String ISOLATE_RESOURCE_CLASS = "com/oracle/truffle/isolate/resource/js/linux/amd64/PolyglotIsolateResource.class";
 
-	/** Leve {@link LanguageUnavailableException} si le moteur de ce langage ne peut pas etre construit ici. */
-	public static void requireEngine(String languageId) {
-		engineFor(languageId);
+	/**
+	 * Choisit l'isolate de ce sandbox pour ce langage et construit son moteur, hors du temps du joueur. Leve
+	 * {@link LanguageUnavailableException} s'il ne peut pas etre construit ici.
+	 */
+	public void requireEngine(String languageId) {
+		engineFor(attachIsolate(languageId));
 	}
 
 	/**
-	 * Engine isolate (SandboxPolicy.ISOLATED) pour un langage, cree a la demande et partage.
+	 * Engine de cet isolate (SandboxPolicy.ISOLATED), cree a la demande et partage.
 	 *
 	 * <p>Deux replis gracieux (echelle, jamais d'echec du combat pour un probleme d'image) :
 	 * <ul>
@@ -381,12 +478,13 @@ public class PolyglotSandbox implements AutoCloseable {
 	 * (par combat-langage) ; le worker reste a l'abri (process a part).</li>
 	 * </ul>
 	 */
-	private static Engine engineFor(String languageId) {
-		LanguageUnavailableException unavailable = UNAVAILABLE.get(languageId);
+	private static Engine engineFor(String isolate) {
+		String lang = languageOf(isolate);
+		LanguageUnavailableException unavailable = UNAVAILABLE.get(lang);
 		if (unavailable != null) {
 			throw unavailable;
 		}
-		return ENGINES.computeIfAbsent(languageId, lang -> {
+		return ENGINES.computeIfAbsent(isolate, name -> {
 			// L'image isolate combinee (js+python) embarque l'instrument pour TOUS ses langages ;
 			// si une image officielle (sans instrument) est revenue, l'echelle de replis ci-dessous
 			// retire simplement l'option.
@@ -395,13 +493,13 @@ public class PolyglotSandbox implements AutoCloseable {
 			while (true) {
 				try {
 					Engine engine = buildEngine(lang, external, withCounter);
-					ENGINE_BUILT_AT.put(lang, System.currentTimeMillis());
+					ENGINE_BUILT_AT.put(name, System.currentTimeMillis());
 					return engine;
 				} catch (IllegalArgumentException e) {
 					if (!withCounter) {
 						throw unavailableOr(lang, e);
 					}
-					WITHOUT_COUNTER.add(lang);
+					WITHOUT_COUNTER.add(name);
 					Log.w("PolyglotSandbox", "Instrument " + StatementCounter.ID
 							+ " indisponible (image isolate officielle ?) : " + e.getMessage());
 					withCounter = false;
@@ -412,7 +510,7 @@ public class PolyglotSandbox implements AutoCloseable {
 					Log.w("PolyglotSandbox", "Isolate in-process indisponible pour " + lang
 							+ " (une seule lib isolate par JVM) : bascule en isolate processus externe. "
 							+ e.getMessage());
-					EXTERNAL_ISOLATES.add(lang);
+					EXTERNAL_ISOLATES.add(name);
 					external = true;
 				}
 			}
@@ -490,7 +588,8 @@ public class PolyglotSandbox implements AutoCloseable {
 	 * travers lui, en lecture seule et uniquement sur les fichiers du joueur (aucun acces hote).
 	 */
 	public Context createContext(String languageId, PolyglotFileSystem fileSystem, long maxHeapBytes) {
-		Context.Builder builder = contextBuilder(languageId, maxHeapBytes, statementLimitOption);
+		String isolate = attachIsolate(languageId);
+		Context.Builder builder = contextBuilder(isolate, maxHeapBytes, statementLimitOption);
 		if (fileSystem != null) {
 			// NB : PAS d'option python.PythonPath ici — elle est TRUSTED-only, la policy ISOLATED
 			// la rejette. Le montage /ai est ajoute a sys.path COTE GUEST par le garde de
@@ -506,15 +605,16 @@ public class PolyglotSandbox implements AutoCloseable {
 		}
 
 		Context context = buildPastCollectedContextCleanup(builder::build, languageId);
-		LIVE_CONTEXTS.merge(languageId, 1, Integer::sum);
-		contexts.put(context, languageId);
+		LIVE_CONTEXTS.merge(isolate, 1, Integer::sum);
+		contexts.put(context, isolate);
 		return context;
 	}
 
-	/** Contexte verrouille sur l'engine partage de ce langage, sans IO ni systeme de fichiers (cf {@link #createContext}). */
-	private static Context.Builder contextBuilder(String languageId, long maxHeapBytes, String statementLimitOption) {
+	/** Contexte verrouille sur l'engine partage de cet isolate, sans IO ni systeme de fichiers (cf {@link #createContext}). */
+	private static Context.Builder contextBuilder(String isolate, long maxHeapBytes, String statementLimitOption) {
+		String languageId = languageOf(isolate);
 		Context.Builder builder = Context.newBuilder(languageId)
-				.engine(engineFor(languageId))
+				.engine(engineFor(isolate))
 				.sandbox(SandboxPolicy.ISOLATED)
 				.allowCreateThread(false)
 				.allowNativeAccess(false)
@@ -540,7 +640,7 @@ public class PolyglotSandbox implements AutoCloseable {
 				.option("sandbox.MaxOutputStreamSize", MAX_STREAM_SIZE)
 				.option("sandbox.MaxErrorStreamSize", MAX_STREAM_SIZE);
 		// Statements guest (non deterministe sous isolate) : limite de la console, ou d'un engine sans compteur
-		String statements = statementLimitOption != null || !WITHOUT_COUNTER.contains(languageId) ? statementLimitOption : String.valueOf(DEFAULT_STATEMENT_LIMIT);
+		String statements = statementLimitOption != null || !WITHOUT_COUNTER.contains(isolate) ? statementLimitOption : String.valueOf(DEFAULT_STATEMENT_LIMIT);
 		if (statements != null) {
 			builder.option("sandbox.MaxStatements", statements);
 		}
@@ -551,16 +651,16 @@ public class PolyglotSandbox implements AutoCloseable {
 	}
 
 	/**
-	 * Temps passe par l'isolate de ce langage en GC depuis son demarrage, en ns (cf IsolateGcClock), ou -1 s'il
+	 * Temps passe par cet isolate en GC depuis son demarrage, en ns (cf IsolateGcClock), ou -1 s'il
 	 * n'est pas connu (image anterieure a combined-16, isolate externe, premiere lecture en cours). Ne leve pas.
 	 */
-	public static long isolateGcNanos(String languageId) {
-		return EXTERNAL_ISOLATES.contains(languageId) ? -1L : IsolateGcClock.gcNanos(languageId);
+	public static long isolateGcNanos(String isolate) {
+		return EXTERNAL_ISOLATES.contains(isolate) ? -1L : IsolateGcClock.gcNanos(isolate);
 	}
 
-	/** Contexte reserve a la lecture du temps de GC de l'isolate (cf IsolateGcClock), hors de tout combat. */
-	static Context gcClockContext(String languageId) {
-		return buildPastCollectedContextCleanup(contextBuilder(languageId, DEFAULT_MAX_HEAP_MEMORY, null).allowIO(IOAccess.NONE)::build, languageId);
+	/** Contexte sur cet isolate precis, hors de tout combat : horloge du GC (cf IsolateGcClock), sonde de saturation. */
+	static Context isolateContext(String isolate, long maxHeapBytes) {
+		return buildPastCollectedContextCleanup(contextBuilder(isolate, maxHeapBytes, null).allowIO(IOAccess.NONE)::build, isolate);
 	}
 
 	/**
@@ -672,7 +772,7 @@ public class PolyglotSandbox implements AutoCloseable {
 		contexts.remove(context); // apres : une Error de close le laisse a fermer par close()
 	}
 
-	private void closeAndRelease(Context context, String languageId, boolean cancelIfExecuting) {
+	private void closeAndRelease(Context context, String isolate, boolean cancelIfExecuting) {
 		boolean closed = false;
 		try {
 			context.close(cancelIfExecuting);
@@ -681,7 +781,7 @@ public class PolyglotSandbox implements AutoCloseable {
 			// best effort
 		}
 		// Un contexte qui n'a pas pu etre ferme reste compte ouvert : sa memoire l'est encore
-		if (closed && languageId != null) LIVE_CONTEXTS.merge(languageId, -1, Integer::sum);
+		if (closed && isolate != null) LIVE_CONTEXTS.merge(isolate, -1, Integer::sum);
 		releaseHostCell(context, closed);
 	}
 
@@ -706,8 +806,12 @@ public class PolyglotSandbox implements AutoCloseable {
 		// est bien rendue a la fermeture. Les ENGINES (isolates) sont STATIQUES et partages par tous
 		// les combats -> jamais fermes ici (les fermer par combat fuitait la memoire native de
 		// l'isolate, cf #OOM worker et le champ ENGINES). Ils vivent le temps de la JVM.
-		contexts.forEach((context, languageId) -> closeAndRelease(context, languageId, true)); // cancelIfExecuting : ne relance pas si epuise
-		contexts.clear();
+		try {
+			contexts.forEach((context, isolate) -> closeAndRelease(context, isolate, true)); // cancelIfExecuting : ne relance pas si epuise
+			contexts.clear();
+		} finally {
+			detachIsolates(); // meme si une fermeture leve une Error : la place serait perdue jusqu'au redemarrage
+		}
 	}
 
 	// ---------- Sonde de saturation de l'isolate ----------
@@ -720,7 +824,7 @@ public class PolyglotSandbox implements AutoCloseable {
 
 	/** Taille de l'allocation temoin de la sonde, en octets : petite pour ne jamais gener un isolate sain. */
 	private static final int PROBE_BYTES = 32 << 20;
-	/** Une sonde au plus par cet intervalle (par langage) : un combat de 8 poireaux annules n'en fait qu'une. */
+	/** Une sonde au plus par cet intervalle (par isolate) : un combat de 8 poireaux annules n'en fait qu'une. */
 	private static final long PROBE_INTERVAL_MS = 30_000;
 	private static final Map<String, Long> LAST_PROBE = new ConcurrentHashMap<>();
 	private static final Set<String> SATURATED = ConcurrentHashMap.newKeySet();
@@ -734,13 +838,13 @@ public class PolyglotSandbox implements AutoCloseable {
 	 * recyclent ainsi le worker qu'une fois par periode au plus.
 	 */
 	private static final long WALL_CLOCK_MIN_ENGINE_AGE_MS = 20 * 60_000;
-	/** Par langage : date de construction de son engine (cf {@link #engineFor}). */
+	/** Par isolate : date de construction de son engine (cf {@link #engineFor}). */
 	private static final Map<String, Long> ENGINE_BUILT_AT = new ConcurrentHashMap<>();
 	/** Fenetre des constats par fermiers. */
 	private static final long SIGHTING_WINDOW_MS = 10 * 60_000;
-	/** Par langage : fermier -&gt; dernier « heap de l'isolate plein » vu pour une de ses IA. */
+	/** Par isolate : fermier -&gt; dernier « heap de l'isolate plein » vu pour une de ses IA. */
 	private static final Map<String, Map<Integer, Long>> ISOLATE_HEAP_FARMER_SIGHTINGS = new ConcurrentHashMap<>();
-	/** Par langage : fermier -&gt; derniere coupure d'une de ses IA par le chien de garde. */
+	/** Par isolate : fermier -&gt; derniere coupure d'une de ses IA par le chien de garde. */
 	private static final Map<String, Map<Integer, Long>> WALL_CLOCK_FARMER_SIGHTINGS = new ConcurrentHashMap<>();
 
 	/** Vrai si une sonde a constate qu'un isolate ne peut plus servir de contexte neuf. Jamais remis a faux : seul le redemarrage repare. */
@@ -748,13 +852,13 @@ public class PolyglotSandbox implements AutoCloseable {
 		return !SATURATED.isEmpty();
 	}
 
-	/** Les langages dont l'isolate est constate sature (pour le journal du worker). */
+	/** Les isolates constates satures (pour le journal du worker). */
 	public static Set<String> saturatedLanguages() {
 		return Set.copyOf(SATURATED);
 	}
 
 	/**
-	 * A appeler quand une IA de ce langage vient d'etre annulee pour saturation memoire : sonde l'isolate
+	 * A appeler quand une IA de cet isolate vient d'etre annulee pour saturation memoire : sonde l'isolate
 	 * (au plus une fois par {@value #PROBE_INTERVAL_MS} ms) et memorise le verdict. Renvoie vrai si
 	 * l'isolate est sature. Ne leve jamais.
 	 *
@@ -768,36 +872,36 @@ public class PolyglotSandbox implements AutoCloseable {
 	 *
 	 * @param farmer fermier proprietaire de l'IA, &lt;= 0 si inconnu (pas compte)
 	 */
-	public static boolean probeIsolateAfterOutOfMemory(String languageId, Throwable cause, int farmer) {
-		if (SATURATED.contains(languageId)) {
+	public static boolean probeIsolateAfterOutOfMemory(String isolate, Throwable cause, int farmer) {
+		if (SATURATED.contains(isolate)) {
 			return true;
 		}
 		String isolateHeap = farmer > 0 ? causeMessageContaining(cause, ISOLATE_HEAP_MARKER) : null;
 		if (isolateHeap != null) {
-			Set<Integer> farmers = recordSighting(ISOLATE_HEAP_FARMER_SIGHTINGS, languageId, farmer);
+			Set<Integer> farmers = recordSighting(ISOLATE_HEAP_FARMER_SIGHTINGS, isolate, farmer);
 			if (farmers.size() >= ISOLATE_HEAP_FARMERS) {
-				markSaturated(languageId, "heap de l'isolate plein pour les fermiers " + farmers + " en "
+				markSaturated(isolate, "heap de l'isolate plein pour les fermiers " + farmers + " en "
 						+ SIGHTING_WINDOW_MS / 60_000 + " min (" + isolateHeap + ")");
 				return true;
 			}
 		}
 		long now = System.currentTimeMillis();
-		Long last = LAST_PROBE.get(languageId);
+		Long last = LAST_PROBE.get(isolate);
 		if (last != null && now - last < PROBE_INTERVAL_MS) {
 			return false;
 		}
-		LAST_PROBE.put(languageId, now);
-		boolean saturated = !probeIsolate(languageId);
+		LAST_PROBE.put(isolate, now);
+		boolean saturated = !probeIsolate(isolate);
 		if (saturated) {
-			markSaturated(languageId, "un contexte neuf ne peut plus allouer " + (PROBE_BYTES >> 20) + " Mo");
+			markSaturated(isolate, "un contexte neuf ne peut plus allouer " + (PROBE_BYTES >> 20) + " Mo");
 		} else {
-			Log.w("PolyglotSandbox", "Sonde isolate " + languageId + " : sain (le depassement etait bien celui du joueur)");
+			Log.w("PolyglotSandbox", "Sonde isolate " + isolate + " : sain (le depassement etait bien celui du joueur)");
 		}
 		return saturated;
 	}
 
 	/**
-	 * A appeler quand le chien de garde wall-clock vient de couper un tour d'une IA de ce langage : les
+	 * A appeler quand le chien de garde wall-clock vient de couper un tour d'une IA de cet isolate : les
 	 * IA de {@value #WALL_CLOCK_FARMERS} fermiers differents coupees en {@value #SIGHTING_WINDOW_MS} ms
 	 * valent constat de saturation. Renvoie vrai si l'isolate est sature. Ne leve jamais.
 	 *
@@ -808,37 +912,37 @@ public class PolyglotSandbox implements AutoCloseable {
 	 *
 	 * @param farmer fermier proprietaire de l'IA, &lt;= 0 si inconnu (pas compte)
 	 */
-	public static boolean recordWallClockTimeout(String languageId, int farmer) {
-		if (SATURATED.contains(languageId)) {
+	public static boolean recordWallClockTimeout(String isolate, int farmer) {
+		if (SATURATED.contains(isolate)) {
 			return true;
 		}
 		if (farmer <= 0) {
 			return false;
 		}
-		Set<Integer> farmers = recordSighting(WALL_CLOCK_FARMER_SIGHTINGS, languageId, farmer);
+		Set<Integer> farmers = recordSighting(WALL_CLOCK_FARMER_SIGHTINGS, isolate, farmer);
 		if (farmers.size() < WALL_CLOCK_FARMERS) {
 			return false;
 		}
-		if (System.currentTimeMillis() - ENGINE_BUILT_AT.getOrDefault(languageId, 0L) < WALL_CLOCK_MIN_ENGINE_AGE_MS) {
+		if (System.currentTimeMillis() - ENGINE_BUILT_AT.getOrDefault(isolate, 0L) < WALL_CLOCK_MIN_ENGINE_AGE_MS) {
 			return false;
 		}
-		markSaturated(languageId, "tours coupes par le chien de garde pour les fermiers " + farmers + " en "
+		markSaturated(isolate, "tours coupes par le chien de garde pour les fermiers " + farmers + " en "
 				+ SIGHTING_WINDOW_MS / 60_000 + " min");
 		return true;
 	}
 
 	/** Note ce fermier dans ces constats et renvoie les fermiers distincts vus dans la fenetre. */
-	private static Set<Integer> recordSighting(Map<String, Map<Integer, Long>> sightingsByLanguage, String languageId, int farmer) {
+	private static Set<Integer> recordSighting(Map<String, Map<Integer, Long>> sightingsByIsolate, String isolate, int farmer) {
 		long now = System.currentTimeMillis();
-		Map<Integer, Long> sightings = sightingsByLanguage.computeIfAbsent(languageId, l -> new ConcurrentHashMap<>());
+		Map<Integer, Long> sightings = sightingsByIsolate.computeIfAbsent(isolate, l -> new ConcurrentHashMap<>());
 		sightings.put(farmer, now);
 		sightings.values().removeIf(seen -> now - seen > SIGHTING_WINDOW_MS);
 		return sightings.keySet();
 	}
 
-	private static void markSaturated(String languageId, String evidence) {
-		if (SATURATED.add(languageId)) {
-			String message = "Isolate " + languageId + " SATURE : " + evidence + ". Toutes les IA " + languageId
+	private static void markSaturated(String isolate, String evidence) {
+		if (SATURATED.add(isolate)) {
+			String message = "Isolate " + isolate + " SATURE : " + evidence + ". Toutes les IA de cet isolate"
 					+ " echoueront jusqu'au redemarrage du processus.";
 			Log.e("PolyglotSandbox", message);
 			// Etat du processus, pas une erreur joueur : signale une fois en erreur serveur, sinon
@@ -848,13 +952,15 @@ public class PolyglotSandbox implements AutoCloseable {
 		}
 	}
 
-	/** Vrai si un contexte NEUF de ce langage peut allouer {@link #PROBE_BYTES} : l'isolate est sain. */
-	static boolean probeIsolate(String languageId) {
+	/** Vrai si un contexte NEUF de cet isolate peut allouer {@link #PROBE_BYTES} : l'isolate est sain. */
+	static boolean probeIsolate(String isolate) {
+		String languageId = languageOf(isolate);
 		String allocation = "python".equals(languageId)
 				? "_lw_probe = bytearray(" + PROBE_BYTES + ")\nlen(_lw_probe)"
 				: "var _lw_probe = new Uint8Array(" + PROBE_BYTES + "); _lw_probe.length;";
-		try (PolyglotSandbox probe = new PolyglotSandbox(languageId)) {
-			Context context = probe.createContext(languageId, null, 4L * PROBE_BYTES);
+		Context context = null;
+		try {
+			context = isolateContext(isolate, 4L * PROBE_BYTES);
 			return context.eval(languageId, allocation).asLong() == PROBE_BYTES;
 		} catch (Throwable t) {
 			// Toute forme d'epuisement (MemoryError guest, cap, isolate mort) = sature. Une erreur
@@ -862,8 +968,16 @@ public class PolyglotSandbox implements AutoCloseable {
 			if (isOutOfMemory(t)) {
 				return false;
 			}
-			Log.w("PolyglotSandbox", "Sonde isolate " + languageId + " en erreur inattendue : " + t);
+			Log.w("PolyglotSandbox", "Sonde isolate " + isolate + " en erreur inattendue : " + t);
 			return true;
+		} finally {
+			if (context != null) {
+				try {
+					context.close(true);
+				} catch (Exception ignore) {
+					// best effort : ne change pas le verdict
+				}
+			}
 		}
 	}
 

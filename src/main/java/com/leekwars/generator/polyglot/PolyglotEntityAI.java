@@ -524,7 +524,7 @@ public class PolyglotEntityAI extends EntityAI {
 			}
 		}
 		// Apres la fermeture du contexte de parse : encore ouvert, il fausserait la sonde vers « sature ».
-		PolyglotSandbox.probeIsolateAfterOutOfMemory(languageId, outOfMemory, farmer);
+		PolyglotSandbox.probeIsolateAfterOutOfMemory(sandbox.isolateOf(languageId), outOfMemory, farmer);
 		return null;
 	}
 
@@ -551,8 +551,8 @@ public class PolyglotEntityAI extends EntityAI {
 	public static EntityAI build(Generator generator, AIFile file, Entity entity, String languageId) {
 		try {
 			Fight fight = (Fight) entity.getFight();
-			PolyglotSandbox.requireEngine(languageId);
 			PolyglotSandbox sandbox = fight.getPolyglotSandbox(languageId);
+			sandbox.requireEngine(languageId);
 
 			String source = file.getCode();
 			if (isTypeScript(file.getPath())) {
@@ -2141,11 +2141,11 @@ public class PolyglotEntityAI extends EntityAI {
 	/**
 	 * Une execution gardee (tour, hook ou callback) : sa course avec le watchdog et les bases de sa
 	 * mesure d'attente ({@code startCpuNanos} &lt; 0 : pas de mesure ; {@code startGcNanos} &lt; 0 : pas de temps
-	 * de GC de l'isolate). {@code schedstat} : statistiques d'ordonnancement de son thread, lisibles d'un autre
+	 * de GC de l'isolate ; {@code countedGcNanos} : celui deja compte pour le combat). {@code schedstat} : statistiques d'ordonnancement de son thread, lisibles d'un autre
 	 * thread (null hors Linux) ; {@code extendedNanos} : report de l'echeance deja accorde, cf {@link #onDeadline}.
 	 */
 	private record Execution(AtomicBoolean settled, AtomicReference<ScheduledFuture<?>> watchdog, long startNanos, long startCpuNanos,
-			long startRunQueueNanos, long startGcNanos, long threadId, Path schedstat, AtomicLong extendedNanos, AtomicLong firedNanos) {}
+			long startRunQueueNanos, long startGcNanos, long countedGcNanos, long threadId, Path schedstat, AtomicLong extendedNanos, AtomicLong firedNanos) {}
 
 	/**
 	 * Arme le backstop wall-clock d'une execution et pose la base de sa mesure d'attente : APRES la
@@ -2157,11 +2157,11 @@ public class PolyglotEntityAI extends EntityAI {
 		loadToleranceNanos = 0;
 		final Context running = context;
 		final AtomicBoolean settled = new AtomicBoolean(false);
-		long startGc = PolyglotSandbox.isolateGcNanos(languageId);
+		long startGc = PolyglotSandbox.isolateGcNanos(isolate());
 		Path schedstat = THREAD_SCHEDSTAT.get();
 		long startCpu = !externalIsolate && CPU_TIME_SUPPORTED ? THREAD_MX.getCurrentThreadCpuTime() : -1L;
 		long startRunQueue = runQueueNanos(schedstat);
-		Execution execution = new Execution(settled, new AtomicReference<>(), System.nanoTime(), startCpu, startRunQueue, startGc,
+		Execution execution = new Execution(settled, new AtomicReference<>(), System.nanoTime(), startCpu, startRunQueue, startGc, sandbox.getIsolateGcNanos(),
 			Thread.currentThread().threadId(), schedstat, new AtomicLong(), new AtomicLong());
 		execution.watchdog().set(PolyglotSandbox.scheduleDeadline(() -> onDeadline(execution, running), turnWallClockLimitMs));
 		return execution;
@@ -2199,13 +2199,18 @@ public class PolyglotEntityAI extends EntityAI {
 	/** Report d'echeance en dessous duquel le watchdog n'attend plus : le GC n'a presque rien pris depuis le dernier. */
 	private static final long MIN_DEADLINE_EXTENSION_NANOS = 1_000_000L;
 
+	/** Isolate ou tourne cette IA (cf PolyglotSandbox.isolateOf). */
+	private String isolate() {
+		return sandbox.isolateOf(languageId);
+	}
+
 	/**
 	 * Temps que le thread de l'execution a passe immobile pendant le GC de l'isolate depuis son debut, en ns : le
-	 * temps de GC de l'isolate, au plus son temps {@code blocked} (cf {@link #blockedNanos}). Le GC de l'isolate
+	 * temps de GC de l'isolate, au plus {@code blocked} (son temps bloque, cf {@link #blockedNanos}, ou son temps mur). Le GC de l'isolate
 	 * arrete tous ses threads ; celui qui le declenche le fait sur son temps CPU, qui reste compte. 0 sans mesure.
 	 */
 	private long gcWaitNanos(Execution execution, long blocked) {
-		long gc = execution.startGcNanos() < 0 ? -1L : PolyglotSandbox.isolateGcNanos(languageId);
+		long gc = execution.startGcNanos() < 0 ? -1L : PolyglotSandbox.isolateGcNanos(isolate());
 		return gc < 0 ? 0 : Math.max(0, Math.min(gc - execution.startGcNanos(), blocked));
 	}
 
@@ -2230,6 +2235,8 @@ public class PolyglotEntityAI extends EntityAI {
 	 * compte le temps bloque. Une IA qui a epuise son budget d'attente est neutralisee.
 	 */
 	private void settle(Execution execution, long ops) throws LeekRunException {
+		sandbox.countIsolateGc(execution.countedGcNanos(), gcWaitNanos(execution, System.nanoTime() - execution.startNanos()));
+
 		// Temps CPU du thread de combat pendant l'execution ; sans mesure fiable, rien n'est compte.
 		long nowCpu = execution.startCpuNanos() < 0 ? -1L : THREAD_MX.getCurrentThreadCpuTime();
 		long cpu = nowCpu < 0 ? -1L : nowCpu - execution.startCpuNanos();
@@ -2277,7 +2284,7 @@ public class PolyglotEntityAI extends EntityAI {
 		// Python seul : GraalPy retient de la memoire dans l'isolate partage a chaque contexte, a
 		// proportion du code execute, jusqu'au redemarrage du processus ; GraalJS non.
 		if (isPython()) {
-			PolyglotSandbox.recordWallClockTimeout(languageId, farmerId());
+			PolyglotSandbox.recordWallClockTimeout(isolate(), farmerId());
 		}
 		if (++wallClockTimeouts >= MAX_WALL_CLOCK_TIMEOUTS) {
 			disable("apres " + wallClockTimeouts + " depassements wall-clock (" + turnWallClockLimitMs
@@ -2794,7 +2801,7 @@ public class PolyglotEntityAI extends EntityAI {
 		// Joueur trop gourmand, ou isolate a bout ? La sonde tranche, et son verdict est
 		// lu par le worker pour se recycler : sans elle, un isolate sature ne produit que des erreurs
 		// joueur et le processus reste empoisonne jusqu'au prochain seuil RSS.
-		PolyglotSandbox.probeIsolateAfterOutOfMemory(languageId, cause, farmerId());
+		PolyglotSandbox.probeIsolateAfterOutOfMemory(isolate(), cause, farmerId());
 		return new LeekRunException(Error.OUT_OF_MEMORY);
 	}
 

@@ -386,8 +386,10 @@ public class Fight {
 	 */
 	public void closePolyglotSandbox() {
 		if (polyglotSandbox != null) {
-			polyglotSandbox.close();
+			var sandbox = polyglotSandbox;
 			polyglotSandbox = null;
+			sandbox.close();
+			if (state.statistics != null && sandbox.getIsolateGcNanos() > 0) state.statistics.addIsolateGc(sandbox.getIsolateGcNanos());
 		}
 	}
 
