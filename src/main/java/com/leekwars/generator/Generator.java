@@ -63,6 +63,12 @@ public class Generator {
 	public boolean use_leekscript_cache = true;
 
 	/**
+	 * Compte la RAM des IA LeekScript et applique leur limite. Coupé pour un banc local seulement
+	 * (`--noram`) : une référence faible par conteneur alloué pèse sur le tas et sur le GC.
+	 */
+	public boolean track_ram = true;
+
+	/**
 	 * Éleveurs qui peuvent compiler en version pas encore publique de LeekScript (`// @version:5`) :
 	 * LEEKSCRIPT_UNRELEASED_FARMERS, des ids séparés par des virgules, 1 par défaut.
 	 */

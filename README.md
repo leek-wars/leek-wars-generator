@@ -55,6 +55,7 @@ sh libs/fetch-isolate.sh
 
 ```sh
 java -jar generator.jar test/scenario/scenario1.json                 # play a fight, print its report (JSON)
+java -jar generator.jar --batch --jobs=3 fights/*.json               # play many fights in a single JVM (x.json -> x.out)
 java -jar generator.jar --analyze test/ai/basic.leek test/ai/basic.js # check AIs, print their problems (JSON)
 java -jar generator.jar --test --root=my_ais util/test/heap.test.leek # run LeekScript test modules
 java -jar generator.jar --help
@@ -64,12 +65,22 @@ java -jar generator.jar --help
 |---|---|
 | `--analyze` | check the given AIs (`.leek`, `.js`, `.mjs`, `.ts`, `.py`) instead of playing a fight |
 | `--test` | run LeekScript test modules (`*.test.leek`), paths relative to `--root` |
+| `--batch` | play several scenarios in a single JVM and write the report of `x.json` in `x.out`; `@<file>` reads their paths from a file, `@-` from stdin |
+| `--jobs=<n>` | fights played at the same time with `--batch` (default: 1) |
+| `--noram` | do not count the RAM of LeekScript AIs nor apply its limit: faster and lighter, for benchmarks |
 | `--root=<dir>` | folder that includes and imports can read (default: the folder that contains all the AIs); root of the test modules with `--test` |
 | `--nocache` | do not read nor write the compiled AI cache |
 | `--verbose` | log progress on stderr |
 
 Only the result (JSON) goes to stdout; messages and errors go to stderr. Exit code: 0 if
 everything is fine, 1 if an AI has errors or the fight failed, 2 for a bad command line.
+
+To play many fights, `--batch` needs far less memory and CPU than one run per fight: the AIs are
+compiled, loaded and warmed up once. A small heap and the serial GC are enough:
+
+```sh
+java -XX:+UseSerialGC -XX:+UseCompactObjectHeaders -Xmx400m -jar generator.jar --batch --jobs=3 --noram @fights.txt
+```
 
 Paths of AIs (in a scenario or after `--analyze`) are read from the current folder, otherwise
 from the folder of the scenario; absolute paths work too. Includes and imports stay inside the

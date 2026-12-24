@@ -410,7 +410,7 @@ public class EntityAI extends AI {
 	 * et le combat de chaque test compilent avec les mêmes options : une seule compilation en cache.
 	 */
 	public static Options options(Generator generator, AIFile file, boolean tests) {
-		var options = new Options(file.getVersion(), file.isStrict(), generator.use_leekscript_cache, true, null, true);
+		var options = new Options(file.getVersion(), file.isStrict(), generator.use_leekscript_cache, true, null, true, false, generator.track_ram);
 		return tests ? options.forTests() : options;
 	}
 

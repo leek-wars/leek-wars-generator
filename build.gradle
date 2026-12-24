@@ -45,7 +45,7 @@ ext.testShardWeights = [
 	'test.TestPolyglotRamBudget.mapUnderTheCapIsNotCutBesideAFillingAI': 35,
 	'test.TestPolyglotRamBudget.mapUnderTheCapIsNotCutAfterAFilledIsolate': 21, 'test.TestPolyglotRamBudget': 34,
 	'test.TestPolyglotDoS.python*': 26, 'test.TestPolyglotDoS.js*': 27, 'test.TestPolyglotDoS': 15,
-	'test.TestPolyglotObjectApi': 19, 'test.TestPolyglotNativeOps': 17, 'test.TestPolyglotSandboxLeak': 13,
+	'test.TestCommandLineBatch': 15, 'test.TestPolyglotObjectApi': 19, 'test.TestPolyglotNativeOps': 17, 'test.TestPolyglotSandboxLeak': 13,
 	'test.TestPolyglotSecurity': 8, 'test.TestPolyglotHostCell': 6, 'test.TestPolyglotMultiFile': 5,
 	'test.TestPolyglotConsoleRepl': 4, 'test.TestLoadoutObject': 3, 'test.TestTypeScriptMultiFile': 3,
 	'test.TestPolyglotHooks': 3,
