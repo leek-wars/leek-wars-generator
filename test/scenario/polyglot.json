@@ -36,6 +36,7 @@
 				"life": 5000,
 				"strength": 500,
 				"cores": 10,
+				"ram": 10,
 				"tp": 20,
 				"mp": 6,
 				"weapons": [
@@ -59,6 +60,7 @@
 				"life": 5000,
 				"strength": 500,
 				"cores": 10,
+				"ram": 10,
 				"tp": 20,
 				"mp": 6,
 				"weapons": [

@@ -400,9 +400,11 @@ public class Main {
 	}
 
 	private static boolean runBatchScenario(Generator generator, LoadedScenario loaded) throws IOException {
+		// (le rapport d'un lancement d'avant ne doit pas passer pour celui d'un combat qui échoue)
+		var report = reportPath(loaded.file());
+		Files.deleteIfExists(report);
 		var json = play(generator, loaded);
 		if (json == null) return false;
-		var report = reportPath(loaded.file());
 		var partial = report.resolveSibling(report.getFileName() + ".part");
 		Files.writeString(partial, json + "\n");
 		Files.move(partial, report, java.nio.file.StandardCopyOption.REPLACE_EXISTING);

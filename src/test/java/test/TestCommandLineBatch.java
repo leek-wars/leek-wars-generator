@@ -44,11 +44,9 @@ public class TestCommandLineBatch {
 	private Path scenario(String name, int seed, Path ai) throws Exception {
 		var scenario = Json.parseObject(Files.readString(Path.of("test/scenario/scenario1.json")));
 		scenario.put("random_seed", seed);
-		// Le scénario d'exemple ne donne pas de RAM : ses IA s'y arrêteraient à la première allocation
-		for (var team : scenario.get("entities")) {
-			for (var entity : team) {
-				((ObjectNode) entity).put("ram", 10);
-				if (ai != null) ((ObjectNode) entity).put("ai", ai.toString());
+		if (ai != null) {
+			for (var team : scenario.get("entities")) {
+				for (var entity : team) ((ObjectNode) entity).put("ai", ai.toString());
 			}
 		}
 		return Files.writeString(folder.getRoot().toPath().resolve(name + ".json"), scenario.toString());
@@ -119,6 +117,28 @@ public class TestCommandLineBatch {
 		assertTrue(main(file).out().contains("\"ici\",-1,\"main.leek\",3]"));
 		assertEquals(0, main("--batch", file).code());
 		assertTrue(Files.readString(report("a")).contains("\"ici\",-1,\"main.leek\",3]"));
+	}
+
+	/** Les rapports laissés sous la racine des IA ne sont pas lus comme du LeekScript. */
+	@Test
+	public void oldReportsAreNotCompiled() throws Exception {
+		var file = scenario("a", 1, ai("reports", "say('ici');")).toString();
+		var old = folder.getRoot().toPath().resolve("reports/old.out");
+		Files.writeString(old, "include('main.leek')");
+		// L'heure de dernière lecture, à zéro : elle ne bouge que si le fichier est lu
+		var never = java.nio.file.attribute.FileTime.fromMillis(0);
+		Files.setAttribute(old, "lastAccessTime", never);
+		var alone = main(file);
+		assertEquals(alone.err(), 0, alone.code());
+		assertEquals("rapport lu", never, Files.getAttribute(old, "lastAccessTime"));
+	}
+
+	/** Le scénario d'exemple se joue sans erreur d'IA (1002). */
+	@Test
+	public void sampleScenarioPlays() throws Exception {
+		var run = main("test/scenario/scenario1.json");
+		assertEquals(run.err(), 0, run.code());
+		assertFalse(run.out(), run.out().contains("[1002,"));
 	}
 
 	/** Un scénario donné deux fois ne se joue qu'une fois (son rapport n'a qu'une place). */
