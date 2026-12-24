@@ -9,7 +9,8 @@ import com.leekwars.generator.state.Entity;
 /**
  * La boîte aux lettres d'une entité garde 200 messages d'alliés et 200 d'ennemis par tour, comptés à
  * part : un adversaire qui l'inonde ne fait plus tomber les messages de l'équipe, et sendTo renvoie
- * false pour un message refusé. Et la boîte d'un mob reste illisible pour les autres entités, avec
+ * false pour un message refusé. Les messages d'ennemis ne coûtent ensemble pas plus de 10 000
+ * opérations à recopier ; ceux des alliés n'ont pas cette borne. Et la boîte d'un mob reste illisible pour les autres entités, avec
  * le getMessages des IA LS1-3 comme avec celui d'aujourd'hui.
  */
 public class TestMessageLimits extends FightTestBase {
@@ -70,6 +71,34 @@ public class TestMessageLimits extends FightTestBase {
 		Assert.assertTrue(registers(ally), registers(ally).contains("\"accepted\":\"200\""));
 		Assert.assertTrue(registers(enemy), registers(enemy).contains("\"accepted\":\"200\""));
 		Assert.assertTrue(registers(receiver), registers(receiver).contains("\"r\":\"200,200\""));
+	}
+
+	/** Envoie au destinataire deux tableaux de 6 000 cases puis un nombre, et enregistre les réponses de sendTo. */
+	private static final String BIG_MESSAGES = "if (getTurn() == 1) {\n"
+		+ "  var target = null\n"
+		+ "  for (var e in getAliveEnemies()) if (getName(e) == 'Destinataire') target = e\n"
+		+ "  for (var e in getAliveAllies()) if (getName(e) == 'Destinataire') target = e\n"
+		+ "  var big = []\n"
+		+ "  for (var i = 0; i < 6000; i++) push(big, i)\n"
+		+ "  setRegister('sent', sendTo(target, 1, big) + ',' + sendTo(target, 1, big) + ',' + sendTo(target, 1, 7))\n"
+		+ "}";
+
+	@Test
+	public void enemyMessagesAreBoundedInSize() throws Exception {
+		attachAI(ally, 4, BIG_MESSAGES);
+		attachAI(enemy, 4, BIG_MESSAGES);
+		attachAI(receiver, 4, "global allies = 0\n"
+			+ "global enemies = 0\n"
+			+ "for (var m in getMessages()) {\n"
+			+ "  if (isAlly(m[0])) allies++ else enemies++\n"
+			+ "}\n"
+			+ "if (getTurn() == 3) setRegister('r', allies + ',' + enemies)");
+		attachAI(mob, 4, "");
+		runFight();
+
+		Assert.assertTrue(registers(ally), registers(ally).contains("\"sent\":\"true,true,true\""));
+		Assert.assertTrue(registers(enemy), registers(enemy).contains("\"sent\":\"true,false,true\""));
+		Assert.assertTrue(registers(receiver), registers(receiver).contains("\"r\":\"3,2\""));
 	}
 
 	@Test

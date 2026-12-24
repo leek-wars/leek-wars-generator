@@ -242,6 +242,9 @@ public class EntityAI extends AI {
 	private static final int MAX_MESSAGES = 200;
 	private int mAllyMessages = 0;
 	private int mEnemyMessages = 0;
+	/** Opérations qu'un tour de lecture des messages ennemis peut coûter à la copie (cf LeekMessage.copy). */
+	private static final int MAX_ENEMY_COPY_OPS = 10_000;
+	private long mEnemyCopyOps = 0;
 	protected final List<Say> mSays = new ArrayList<>();
 
 	protected boolean valid = false;
@@ -600,14 +603,19 @@ public class EntityAI extends AI {
 	/**
 	 * Range un message reçu, s'il reste de la place : 200 messages d'alliés et 200 d'ennemis par
 	 * tour, comptés à part, pour qu'un adversaire qui inonde la boîte ne fasse pas tomber les
-	 * messages de l'équipe. Renvoie false si le message est refusé.
+	 * messages de l'équipe. `copyOps` : ce que la copie du message a coûté à l'expéditeur, donc ce
+	 * que chaque lecture coûtera au destinataire ; borné pour l'ensemble des messages ennemis.
+	 * Renvoie false si le message est refusé.
 	 */
-	public boolean addMessage(LeekMessage leekMessage, boolean fromAlly) {
-		if (!hasRoomForMessage(fromAlly)) {
+	public boolean addMessage(LeekMessage leekMessage, boolean fromAlly, long copyOps) {
+		if (!hasRoomForMessage(fromAlly) || (!fromAlly && mEnemyCopyOps + copyOps > MAX_ENEMY_COPY_OPS)) {
 			return false;
 		}
 		if (fromAlly) mAllyMessages++;
-		else mEnemyMessages++;
+		else {
+			mEnemyMessages++;
+			mEnemyCopyOps += copyOps;
+		}
 		mMessages.add(leekMessage);
 		return true;
 	}
@@ -761,6 +769,7 @@ public class EntityAI extends AI {
 			mMessages.clear();
 			mAllyMessages = 0;
 			mEnemyMessages = 0;
+			mEnemyCopyOps = 0;
 			mIARunTime += System.nanoTime() - startTime;
 		}
 	}

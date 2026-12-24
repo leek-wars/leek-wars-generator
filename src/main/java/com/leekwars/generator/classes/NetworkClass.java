@@ -27,7 +27,9 @@ public class NetworkClass {
 			boolean fromAlly = l.getTeam() == sender.getTeam();
 			// Boîte pleine : refusé avant de payer la copie
 			if (!receiver.hasRoomForMessage(fromAlly)) return false;
-			return receiver.addMessage(new LeekMessage(sender.getFId(), type, LeekMessage.copy(ai, message)), fromAlly);
+			long before = ai.operations();
+			var copy = LeekMessage.copy(ai, message);
+			return receiver.addMessage(new LeekMessage(sender.getFId(), type, copy), fromAlly, ai.operations() - before);
 		}
 		return true;
 	}
@@ -40,7 +42,7 @@ public class NetworkClass {
 				continue;
 			if (e.getAI() instanceof EntityAI receiver && receiver.hasRoomForMessage(true)) {
 				if (leekMessage == null) leekMessage = new LeekMessage(ai.getEntity().getFId(), type, LeekMessage.copy(ai, message));
-				receiver.addMessage(leekMessage, true);
+				receiver.addMessage(leekMessage, true, 0);
 			}
 		}
 		return null;
