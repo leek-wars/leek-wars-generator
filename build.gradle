@@ -184,7 +184,7 @@ repositories {
 dependencies {
 	testImplementation 'junit:junit:4.13.2'
 	implementation project(':leekscript')
-	implementation platform('tools.jackson:jackson-bom:3.0.3')
+	implementation platform('tools.jackson:jackson-bom:3.1.10')
 	implementation 'tools.jackson.core:jackson-databind'
 	implementation 'tools.jackson.core:jackson-core'
 	implementation 'com.fasterxml.jackson.core:jackson-annotations'

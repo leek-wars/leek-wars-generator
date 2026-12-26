@@ -12,7 +12,7 @@ Docker image also contain the following third-party software, under their own li
 | [ICU](https://github.com/unicode-org/icu) (in GraalJS) | | [Unicode-3.0](https://www.unicode.org/license.txt) | jar |
 | Compression libraries of GraalPy: [bzip2](https://sourceware.org/bzip2/), [XZ Utils](https://tukaani.org/xz/), [zlib](https://zlib.net/) | | bzip2 license, 0BSD, Zlib | jar |
 | [TypeScript](https://github.com/microsoft/TypeScript) compiler (`typescript.js.gz`) | 5.8 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | jar |
-| [Jackson](https://github.com/FasterXML/jackson) (`jackson-core`, `jackson-databind` 3.0.3, `jackson-annotations` 2.20) | 3.0.3 / 2.20 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | jar |
+| [Jackson](https://github.com/FasterXML/jackson) (`jackson-core`, `jackson-databind` 3.1.10, `jackson-annotations` 2.21) | 3.1.10 / 2.21 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | jar |
 | [FastDoubleParser](https://github.com/wrandelshofer/FastDoubleParser) (shaded in `jackson-core`) | | MIT | jar |
 | [Eclipse Temurin](https://adoptium.net/) JDK 25 | 25 | [GPL-2.0 with Classpath Exception](https://openjdk.org/legal/gplv2+ce.html) | Docker image |
 | [Ubuntu](https://ubuntu.com/) base system of the `eclipse-temurin` image | | various, see `/usr/share/doc/*/copyright` in the image | Docker image |
