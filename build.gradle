@@ -25,7 +25,7 @@ test {
 	// defaut de la JVM masquerait aux tests et aux bancs.
 	jvmArgs '-XX:-OmitStackTraceInFastThrow'
 	// Comme le manifeste : le runtime LeekScript a accès à jdk.internal.vm
-	jvmArgs '--add-exports', 'java.base/jdk.internal.vm=ALL-UNNAMED'
+	jvmArgs '--add-exports', 'java.base/jdk.internal.vm=ALL-UNNAMED', '--add-exports', 'java.base/jdk.internal.misc=ALL-UNNAMED', '--add-opens', 'java.base/java.lang=ALL-UNNAMED'
 	// Forward -Dleak.fights (et autres -D de diagnostic) au JVM de test forke.
 	systemProperties System.getProperties().findAll { k, v -> k.startsWith("leak.") }
 }
@@ -150,7 +150,8 @@ jar {
 		attributes "Main-Class": "com.leekwars.Main",
 		           "Multi-Release": "true",
 		           // Accès du runtime LeekScript à jdk.internal.vm (java -jar)
-		           "Add-Exports": "java.base/jdk.internal.vm"
+		           "Add-Exports": "java.base/jdk.internal.vm java.base/jdk.internal.misc",
+		           "Add-Opens": "java.base/java.lang"
 	}
 	from {
 		fatJarDeps().collect { it.isDirectory() ? it : zipTree(it) }

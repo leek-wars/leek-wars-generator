@@ -760,6 +760,12 @@ public class PolyglotEntityAI extends EntityAI {
 		return null;
 	}
 
+	/** Le guest garde des valeurs de l'hôte sans que l'hôte le voie : elles sont suivies par références faibles. */
+	@Override
+	protected boolean hasKnownRamRoots() {
+		return false;
+	}
+
 	/**
 	 * Un seul budget RAM, celui du guest : le cap du contexte courant, fige a sa creation meme si un
 	 * setLoadout de beforeFight change ensuite la RAM, sinon celui que la RAM de l'entite donnera au
@@ -782,8 +788,8 @@ public class PolyglotEntityAI extends EntityAI {
 	 * attend que l'IA ait calcule quatre fois sa duree, tours precedents compris, et la derniere est
 	 * rendue en attendant. Mesurer coute ainsi au plus un cinquieme du temps de l'IA, quel que soit le
 	 * rythme de ses lectures ; une IA qui travaille a une valeur fraiche a chaque tour, une IA presque
-	 * inactive au tas enorme moins souvent. Ce temps suit l'horloge : comme le getUsedRAM de LeekScript,
-	 * qui depend du GC, la valeur n'est pas reproductible d'une execution a l'autre. Sans la mesure
+	 * inactive au tas enorme moins souvent. Ce temps suit l'horloge : contrairement au
+	 * getUsedRAM de LeekScript v4 et plus, la valeur n'est pas reproductible d'une execution a l'autre. Sans la mesure
 	 * (image isolate anterieure), les valeurs LeekScript cote hote.
 	 */
 	@Override

@@ -28,6 +28,7 @@ public class TestCommandLineBatch {
 	private Run main(String... args) throws Exception {
 		var command = new ArrayList<String>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
 			"-Xmx300m", "-XX:+UseSerialGC", "--add-exports", "java.base/jdk.internal.vm=ALL-UNNAMED",
+			"--add-exports", "java.base/jdk.internal.misc=ALL-UNNAMED", "--add-opens", "java.base/java.lang=ALL-UNNAMED",
 			"-cp", System.getProperty("java.class.path"), "com.leekwars.Main", "--nocache"));
 		command.addAll(List.of(args));
 		var out = folder.newFile();

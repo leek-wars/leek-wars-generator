@@ -123,6 +123,9 @@ public class Main {
 		if (command.mode() != Mode.ANALYZE && !Object.class.getModule().isExported("jdk.internal.vm", Main.class.getModule())) {
 			System.err.println("Warning: jdk.internal.vm is not exported, some LeekScript features will fail. Run with java -jar generator.jar or add --add-exports java.base/jdk.internal.vm=ALL-UNNAMED");
 		}
+		if (command.mode() != Mode.ANALYZE && !leekscript.runner.RamWalk.AVAILABLE) {
+			System.err.println("Warning: the RAM of LeekScript AIs will depend on the garbage collector. Run with java -jar generator.jar or add --add-exports java.base/jdk.internal.misc=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED");
+		}
 		System.exit(run(command));
 	}
 

@@ -656,6 +656,26 @@ public class EntityAI extends AI {
 	}
 
 	public void runTurn(int turn) {
+		ramSegment(ramOwner(), () -> playTurn(turn));
+	}
+
+	/** L'IA dont ce tour utilise la RAM. */
+	protected EntityAI ramOwner() {
+		return this;
+	}
+
+	/** Les messages reçus, et les fonctions des invocations vivantes : des valeurs de l'IA que ses variables ne tiennent pas. */
+	@Override
+	protected void addRamRoots(List<Object> roots) {
+		super.addRamRoots(roots);
+		roots.add(mMessages);
+		if (fight == null) return;
+		for (var entity : fight.getState().getEntities().values()) {
+			if (!entity.isDead() && entity.getAI() instanceof BulbAI bulb && bulb.ramOwner() == this) roots.add(bulb.getFunction());
+		}
+	}
+
+	private void playTurn(int turn) {
 
 		long startTime = System.nanoTime();
 

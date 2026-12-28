@@ -21,6 +21,16 @@ public class BulbAI extends EntityAI {
 		mOwnerAI = owner_ai;
 	}
 
+	/** La fonction de l'invocation est une fermeture de l'invocateur, dans son IA. */
+	@Override
+	protected EntityAI ramOwner() {
+		return mOwnerAI;
+	}
+
+	FunctionLeekValue getFunction() {
+		return mAIFunction;
+	}
+
 	@Override
 	public Object runIA() throws LeekRunException {
 		return runIA(null);
