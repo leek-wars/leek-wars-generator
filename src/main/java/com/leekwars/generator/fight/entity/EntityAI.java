@@ -672,10 +672,13 @@ public class EntityAI extends AI {
 		super.addRamRoots(roots);
 		if (fight == null) return;
 		for (var entity : fight.getState().getEntities().values()) {
-			if (!(entity.getAI() instanceof EntityAI ai)) continue;
-			for (var message : ai.mMessages) if (message.sender == this) roots.add(message.mMessage);
-			if (ai instanceof BulbAI bulb && bulb.ramOwner() == this) roots.add(bulb.getFunction());
+			if (entity.getAI() instanceof EntityAI ai) ai.addRamHeldFor(this, roots);
 		}
+	}
+
+	/** Ce que cette IA garde et qui compte dans la RAM de `owner`. */
+	protected void addRamHeldFor(EntityAI owner, List<Object> roots) {
+		for (var message : mMessages) if (message.sender == owner) roots.add(message.mMessage);
 	}
 
 	private void playTurn(int turn) {

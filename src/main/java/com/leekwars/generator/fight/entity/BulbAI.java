@@ -1,5 +1,7 @@
 package com.leekwars.generator.fight.entity;
 
+import java.util.List;
+
 import com.leekwars.generator.state.Entity;
 
 import leekscript.runner.LeekRunException;
@@ -27,8 +29,10 @@ public class BulbAI extends EntityAI {
 		return mOwnerAI;
 	}
 
-	FunctionLeekValue getFunction() {
-		return mAIFunction;
+	@Override
+	protected void addRamHeldFor(EntityAI owner, List<Object> roots) {
+		super.addRamHeldFor(owner, roots);
+		if (owner == mOwnerAI) roots.add(mAIFunction);
 	}
 
 	@Override
