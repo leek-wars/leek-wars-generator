@@ -7,9 +7,10 @@ fights between them. AIs are written in [LeekScript](https://github.com/leek-war
 (a submodule of this repository), JavaScript, TypeScript or Python
 ([JavaScript and Python AIs](doc/javascript-python.md)).
 
-The `master` branches of this repository and of leekscript are what the game servers run: a
-fight played locally from `master` follows the same rules as on leekwars.com. Tags (`v3.06`…)
-mark the game updates.
+The `master` branch of this repository is what the game servers run. Since the end of 2026 it needs a
+version of LeekScript that is not public: **`master` can be read, but no longer built, from the public
+repositories**. The last commit that builds is `58606f4e` (December 24, 2026), used below. Tags
+(`v3.06`…) mark the game updates.
 
 ## Platforms
 
@@ -33,6 +34,7 @@ only ([leek-wars-graal-isolate](https://github.com/leek-wars/leek-wars-graal-iso
 ```sh
 git clone --filter=blob:none https://github.com/leek-wars/leek-wars-generator
 cd leek-wars-generator
+git checkout 58606f4e       # last commit that builds with the public leekscript
 git submodule update --init --recursive
 ```
 
@@ -105,8 +107,8 @@ docker run --rm -v "$PWD":/ai:ro leek-wars-generator --analyze /ai/my_ai.js
 docker run --rm -v "$PWD":/ai:ro leek-wars-generator /ai/scenario.json
 ```
 
-The CI also publishes `ghcr.io/leek-wars/leek-wars-generator` (tags `latest` and `sha-<commit>`,
-built from `master`). Depending on the organization settings, pulling it may need
+`ghcr.io/leek-wars/leek-wars-generator` holds the images published until December 2026 (tags `latest`
+and `sha-<commit>`). Depending on the organization settings, pulling it may need
 `docker login ghcr.io`; `docker build` above always works.
 
 ## Scenario format
