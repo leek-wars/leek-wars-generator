@@ -99,8 +99,9 @@ jobs:
     - uses: actions/checkout@v4
     - uses: actions/checkout@v4
       with:
-        repository: leek-wars/leekscript
+        repository: 5pilow/leekscript-private
         ref: master
+        token: ${{ secrets.LEEKSCRIPT_READ_TOKEN }}
         path: leekscript
     - name: Set up JDK 25
       uses: actions/setup-java@v4

@@ -4,20 +4,9 @@ name: Docker image
 # pour que joueurs et devs testent une IA en local sans rien builder :
 #   docker run --rm -v "$PWD":/ai ghcr.io/leek-wars/leek-wars-generator --analyze /ai/mon_ia.js
 
+# À la main seulement : l'image est publique, et leekscript vient maintenant d'un dépôt privé.
 on:
   workflow_dispatch:
-  push:
-    branches: [master]
-    paths:
-      - 'src/**'
-      - 'data/**'
-      - 'build.gradle'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'libs/fetch-isolate.sh'
-      - 'libs/isolate-image.txt'
-      - 'leekscript'
-      - '.github/workflows/docker.yml'
 
 concurrency:
   group: docker-${{ github.ref }}
