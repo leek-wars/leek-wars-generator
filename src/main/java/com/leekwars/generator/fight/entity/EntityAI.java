@@ -54,8 +54,10 @@ public class EntityAI extends AI {
 		private final long mAuthor;
 		private final long mType;
 		private final Object mMessage;
+		private final AI sender; // l'IA qui a payé la copie : le message compte dans sa RAM tant qu'il est dans une boîte
 
-		public LeekMessage(long author, long type, Object message) {
+		public LeekMessage(AI sender, long author, long type, Object message) {
+			this.sender = sender;
 			mAuthor = author;
 			mType = type;
 			mMessage = message;
@@ -664,14 +666,15 @@ public class EntityAI extends AI {
 		return this;
 	}
 
-	/** Les messages reçus, et les fonctions des invocations vivantes : des valeurs de l'IA que ses variables ne tiennent pas. */
+	/** Ses messages qui attendent d'être lus, et les fonctions de ses invocations (mortes aussi : elles peuvent ressusciter). */
 	@Override
 	protected void addRamRoots(List<Object> roots) {
 		super.addRamRoots(roots);
-		roots.add(mMessages);
 		if (fight == null) return;
 		for (var entity : fight.getState().getEntities().values()) {
-			if (!entity.isDead() && entity.getAI() instanceof BulbAI bulb && bulb.ramOwner() == this) roots.add(bulb.getFunction());
+			if (!(entity.getAI() instanceof EntityAI ai)) continue;
+			for (var message : ai.mMessages) if (message.sender == this) roots.add(message.mMessage);
+			if (ai instanceof BulbAI bulb && bulb.ramOwner() == this) roots.add(bulb.getFunction());
 		}
 	}
 
@@ -851,6 +854,10 @@ public class EntityAI extends AI {
 	public void runHook(String name, HookPhase phase) {
 
 		if (!hasHook(name)) return;
+		ramSegment(this, () -> playHook(name, phase));
+	}
+
+	private void playHook(String name, HookPhase phase) {
 
 		long startTime = System.nanoTime();
 		// beforeFight() tourne avec le budget du tour 1, qu'il entame ; seul afterFight() a le sien.
