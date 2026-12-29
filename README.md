@@ -9,7 +9,7 @@ fights between them. AIs are written in [LeekScript](https://github.com/leek-war
 
 The `master` branch of this repository is what the game servers run. Since the end of 2026 it needs a
 version of LeekScript that is not public: **`master` can be read, but no longer built, from the public
-repositories**. The last commit that builds is `58606f4e` (December 24, 2026), used below. Tags
+repositories**. The last commit that builds is `93a9a688` (December 26, 2026), used below. Tags
 (`v3.06`…) mark the game updates.
 
 ## Platforms
@@ -34,7 +34,7 @@ only ([leek-wars-graal-isolate](https://github.com/leek-wars/leek-wars-graal-iso
 ```sh
 git clone --filter=blob:none https://github.com/leek-wars/leek-wars-generator
 cd leek-wars-generator
-git checkout 58606f4e       # last commit that builds with the public leekscript
+git checkout 93a9a688       # last commit that builds with the public leekscript
 git submodule update --init --recursive
 ```
 
