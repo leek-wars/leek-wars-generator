@@ -197,6 +197,7 @@ public class Generator {
 		fight.getState().setLoadouts(scenario.loadouts);
 		fight.getState().setAnonymous(scenario.anonymous);
 		for (var farmer : scenario.farmers.values()) {
+			fight.getState().setTrophies(farmer.id, farmer.trophies);
 			// Poireaux imposés : ni potion, ni pot de pièces, l'inventaire de l'éleveur reste hors du combat.
 			if (!scenario.loadouts) continue;
 			fight.getState().setRestatPotionsAvailable(farmer.id, farmer.restatPotions);

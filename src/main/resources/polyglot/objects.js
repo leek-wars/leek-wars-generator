@@ -201,6 +201,8 @@
 		get features() { return feats(F.getWeaponEffects(this.id)); }
 		// Caractéristiques passives de l'arme (bonus quand elle est équipée). Feature[].
 		get passiveFeatures() { return feats(F.getWeaponPassiveEffects(this.id)); }
+		// Portée et forme de tir d'une case à une autre, sans la ligne de vue ni les PT.
+		verifyRange(from, to) { return F.verifyWeaponRange(this.id, cid(from), cid(to)); }
 		// Zone d'effet réelle de l'arme sur `cell`, tirée depuis `from` (défaut : position courante). Cell[].
 		effectiveArea(cell, from) { return cells(from === undefined ? F.getWeaponEffectiveArea(this.id, cid(cell)) : F.getWeaponEffectiveArea(this.id, cid(cell), cid(from))); }
 		// L'arme d'id `id`, ou null si l'id n'est pas celui d'une arme.
@@ -230,6 +232,7 @@
 		get failure() { return F.getChipFailure(this.id); }
 		// features : caracteristiques declarees de la puce (Feature[]). cf Weapon.features.
 		get features() { return feats(F.getChipEffects(this.id)); }
+		verifyRange(from, to) { return F.verifyChipRange(this.id, cid(from), cid(to)); }
 		// Cooldown restant de la puce pour une AUTRE entité que soi.
 		currentCooldownOf(entity) { return F.getCooldown(this.id, eid(entity)); }
 		// Pour une puce d'INVOCATION : puces du bulbe invoqué (Chip[]), ses caractéristiques et stats (maps).
@@ -516,6 +519,14 @@
 		// Joueur suivant / précédent dans l'ordre de jeu (défaut : relatif à soi).
 		getNextPlayer: function (e) { return ent(e === undefined ? F.getNextPlayer() : F.getNextPlayer(eid(e))); },
 		getPreviousPlayer: function (e) { return ent(e === undefined ? F.getPreviousPlayer() : F.getPreviousPlayer(eid(e))); },
+		// Entités vivantes dans l'ordre de jeu ; celles qui jouent avant mon prochain tour.
+		getTurnOrder: function () { return ents(F.getTurnOrder()); },
+		getNextPlayers: function () { return ents(F.getNextPlayers()); },
+		// Finit le tour tout de suite, sans erreur ; abandonne le combat (en test seulement).
+		endTurn: function () { F.endTurn(); },
+		surrender: function () { F.surrender(); },
+		// L'éleveur a-t-il ce trophée ? Son code est dans l'adresse de sa page.
+		hasTrophy: function (code) { return F.hasTrophy(code); },
 		// Paroles prononcées (say) par les entités : liste de [entité, message].
 		listen: function () { return F.listen(); },
 		// Ciblage : d'où peut-on atteindre une cible, et qui serait touché. Ne dépendent d'aucune entité

@@ -60,6 +60,21 @@ public class TestPolyglotMultiFile extends FightTestBase {
 		return ai;
 	}
 
+	/** endTurn() au premier niveau d'un module : son import échoue, mais le tour finit sans erreur, comme dans un script. */
+	@Test
+	public void endTurnAtTheTopOfAModule() throws Exception {
+		initFightOnly();
+		var files = new HashMap<String, String>();
+		files.put("main.mjs", "import { n } from './lib.mjs';\nRegisters.set('n', '' + n);\nFight.endTurn();\nRegisters.set('n', 'after');\n");
+		files.put("lib.mjs", "export const n = 5;\n");
+		try (PolyglotSandbox sb = new PolyglotSandbox("js")) {
+			multiFileAI(sb, "js", files, "main.mjs").runIA();
+			Assert.fail("le tour doit s'arrêter");
+		} catch (leekscript.runner.LeekRunException e) {
+			Assert.assertEquals(leekscript.common.Error.ENTITY_DIED, e.getError());
+		}
+	}
+
 	@Test
 	public void jsMultiFileEsmImport() throws Exception {
 		initFightOnly();

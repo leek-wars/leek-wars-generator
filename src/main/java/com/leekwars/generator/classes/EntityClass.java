@@ -752,6 +752,11 @@ public class EntityClass {
 		return l.getFarmer() > 0 ? Pseudonyms.farmerName(ai.getState(), l) : null;
 	}
 
+	/** L'éleveur de l'IA avait-il ce trophée au début du combat ? `trophy` : son code, celui de l'adresse de sa page (`fighter`). */
+	public static boolean hasTrophy(EntityAI ai, String trophy) {
+		return trophy != null && ai.getState().hasTrophy(ai.getEntity().getFarmer(), trophy);
+	}
+
 	public static String getFarmerCountry(EntityAI ai) throws LeekRunException {
 		return ai.getEntity().getFarmerCountry();
 	}

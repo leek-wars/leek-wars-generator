@@ -29,7 +29,7 @@ public class FightFunctions {
 		"moveAwayFromLeeks", "moveAwayFromLine",
 		// Combat / loadout actions
 		"useChip", "useChipOnCell", "useWeapon", "useWeaponOnCell",
-		"summon", "resurrect", "setWeapon", "setLoadout",
+		"summon", "resurrect", "setWeapon", "setLoadout", "endTurn", "surrender",
 		// Communication
 		"say", "lama", "sendAll", "sendTo", "sendNotification",
 		// Map drawing / debugging
@@ -205,6 +205,7 @@ public class FightFunctions {
 			new CallableVersion(Type.STRING_OR_NULL, new Type[] { Type.INT_OR_NULL }),
 			new CallableVersion(Type.STRING),
 		}).since(5);
+		method("hasTrophy", "Entity", 15, true, Type.BOOL, new Type[] { Type.STRING });
 		method("getFarmerCountry", "Entity", 15, true, new CallableVersion[] {
 			new CallableVersion(Type.STRING_OR_NULL, new Type[] { Type.INT_OR_NULL }),
 			new CallableVersion(Type.STRING),
@@ -326,6 +327,7 @@ public class FightFunctions {
 			new CallableVersion(Type.BOOL, new Type[] { Type.INT_OR_NULL, Type.INT_OR_NULL }),
 			new CallableVersion(Type.BOOL, new Type[] { Type.INT_OR_NULL }),
 		}).since(5);
+		method("verifyWeaponRange", "Weapon", 30, true, Type.BOOL, new Type[] { Type.INT, Type.INT, Type.INT });
 		method("getWeaponTargets", "Weapon", 40, true, new CallableVersion[] {
 			new CallableVersion(Type.ARRAY_INT_OR_NULL, new Type[] { Type.INT, Type.INT_OR_NULL }),
 			new CallableVersion(Type.ARRAY_INT_OR_NULL, new Type[] { Type.INT }),
@@ -382,6 +384,7 @@ public class FightFunctions {
 			new CallableVersion(Type.BOOL, new Type[] { Type.INT, Type.INT_OR_NULL }));
 		method("canUseChipOnCell", "Chip", 45, true, Type.BOOL, new Type[] { Type.INT, Type.INT }).since(5,
 			new CallableVersion(Type.BOOL, new Type[] { Type.INT, Type.INT_OR_NULL }));
+		method("verifyChipRange", "Chip", 30, true, Type.BOOL, new Type[] { Type.INT, Type.INT, Type.INT });
 		method("getChipTargets", "Chip", 40, true, Type.ARRAY_INT_OR_NULL, new Type[] { Type.INT, Type.INT }).since(5,
 			new CallableVersion(Type.ARRAY_INT_OR_NULL, new Type[] { Type.INT, Type.INT_OR_NULL }));
 		method("getChipFailure", "Chip", 15, true, Type.INT, new Type[] { Type.INT });
@@ -513,6 +516,10 @@ public class FightFunctions {
 			new CallableVersion(Type.INT_OR_NULL, new Type[] { Type.INT_OR_NULL }),
 			new CallableVersion(Type.INT),
 		}).since(5);
+		method("getTurnOrder", "Fight", 100, true, Type.ARRAY_INT, new Type[0]);
+		method("getNextPlayers", "Fight", 100, true, Type.ARRAY_INT, new Type[0]);
+		method("endTurn", "Fight", 1, true, Type.VOID, new Type[0]);
+		method("surrender", "Fight", 1, true, Type.VOID, new Type[0]);
 		method("getCellToUseWeapon", "Fight", FightClass.FULL_SEARCH_COST, true, new CallableVersion[] {
 			new CallableVersion(Type.INT, new Type[] { Type.INT, Type.INT_OR_NULL, Type.ARRAY_INT_OR_NULL }),
 			new CallableVersion(Type.INT, new Type[] { Type.INT, Type.INT_OR_NULL }),

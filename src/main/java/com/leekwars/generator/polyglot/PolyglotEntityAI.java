@@ -990,6 +990,7 @@ public class PolyglotEntityAI extends EntityAI {
 			Value loading = evalPrelude("module-load", JS_MODULE_LOAD).execute(PolyglotFileSystem.mountPath(entryPath));
 			evalPrelude("module-drain", "void 0;"); // draine les microtasks (eval du module + le .then)
 			Value loadError = loading.getMember("e");
+			if (turnEnded) throw super.stopTurn();
 			if (loadError != null && !loadError.isNull()) {
 				throw new LeekRunException(Error.AI_INTERRUPTED, new String[] { loadError.asString() });
 			}
@@ -2153,6 +2154,7 @@ public class PolyglotEntityAI extends EntityAI {
 	 * joueur. En isolate externe, le guest tourne dans un autre processus : temps CPU inutilisable.
 	 */
 	private Execution armWatchdog() {
+		turnEnded = false;
 		hostCalls = 0;
 		loadToleranceNanos = 0;
 		final Context running = context;
@@ -2552,8 +2554,18 @@ public class PolyglotEntityAI extends EntityAI {
 		transmitHostOperations(afterTurnOps);
 	}
 
-	/** Appel de l'API du jeu depuis un rappel de weakref de fin de tour : refuse (cf runWeakrefCallbacks). */
+	// endTurn() ou surrender() a fini le tour : le guest peut attraper l'exception, plus rien ne lui repond
+	private boolean turnEnded = false;
+
+	@Override
+	public LeekRunException stopTurn() {
+		turnEnded = true;
+		return super.stopTurn();
+	}
+
+	/** Appel de l'API du jeu depuis un rappel de weakref de fin de tour, ou apres endTurn() : refuse (cf runWeakrefCallbacks). */
 	void refuseAfterTurn() {
+		if (turnEnded) throw new RuntimeException(super.stopTurn());
 		if (afterTurn) {
 			throw new IllegalStateException("Game functions are not available in a weakref callback");
 		}

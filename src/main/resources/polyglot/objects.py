@@ -224,6 +224,8 @@ def _lw_build(G, NAMES):
         # Caractéristiques passives de l'arme (bonus quand elle est équipée). list[Feature].
         @property
         def passiveFeatures(self): return _feats(F.getWeaponPassiveEffects(self.id))
+        # Portée et forme de tir de frm à to, sans la ligne de vue ni les PT.
+        def verifyRange(self, frm, to): return F.verifyWeaponRange(self.id, _cid(frm), _cid(to))
         # Zone d'effet réelle de l'arme sur cell, tirée depuis frm (défaut : position courante). list[Cell].
         def effectiveArea(self, cell, frm=None):
             return _cells(F.getWeaponEffectiveArea(self.id, _cid(cell)) if frm is None else F.getWeaponEffectiveArea(self.id, _cid(cell), _cid(frm)))
@@ -281,6 +283,8 @@ def _lw_build(G, NAMES):
         def bulbStats(self): return F.getBulbStats(self.id)
         # Cooldown restant de la puce pour une AUTRE entité que soi.
         def currentCooldownOf(self, entity): return F.getCooldown(self.id, _eid(entity))
+        # Portée et forme de tir de frm à to, sans la ligne de vue ni les PT.
+        def verifyRange(self, frm, to): return F.verifyChipRange(self.id, _cid(frm), _cid(to))
         # Zone d'effet réelle de la puce sur cell, lancée depuis frm (défaut : position courante). list[Cell].
         def effectiveArea(self, cell, frm=None):
             return _cells(F.getChipEffectiveArea(self.id, _cid(cell)) if frm is None else F.getChipEffectiveArea(self.id, _cid(cell), _cid(frm)))
@@ -647,6 +651,14 @@ def _lw_build(G, NAMES):
         # Joueur suivant / precedent dans l'ordre de jeu (defaut : relatif a soi).
         def getNextPlayer(self, entity=None): return _ent(F.getNextPlayer() if entity is None else F.getNextPlayer(_eid(entity)))
         def getPreviousPlayer(self, entity=None): return _ent(F.getPreviousPlayer() if entity is None else F.getPreviousPlayer(_eid(entity)))
+        # Entites vivantes dans l'ordre de jeu ; celles qui jouent avant mon prochain tour.
+        def getTurnOrder(self): return _ents(F.getTurnOrder())
+        def getNextPlayers(self): return _ents(F.getNextPlayers())
+        # Finit le tour tout de suite, sans erreur ; abandonne le combat (en test seulement).
+        def endTurn(self): F.endTurn()
+        def surrender(self): F.surrender()
+        # L'eleveur a-t-il ce trophee ? Son code est dans l'adresse de sa page.
+        def hasTrophy(self, code): return F.hasTrophy(code)
         # Paroles prononcees (say) par les entites : liste de [entite, message].
         def listen(self): return F.listen()
         # Ciblage : d'ou peut-on atteindre une cible, et qui serait touche. Ne dependent d'aucune

@@ -116,6 +116,13 @@ public class ChipClass {
 		return success;
 	}
 
+	/** cf WeaponClass.verifyWeaponRange. */
+	public static boolean verifyChipRange(EntityAI ai, long chip, long from, long to) {
+		var template = Chips.getChip((int) chip);
+		var map = ai.getState().getMap();
+		return template != null && map.verifyRange(map.getCell((int) from), map.getCell((int) to), template.getAttack());
+	}
+
 	public static boolean canUseChipOnCell(EntityAI ai, long chip_id, long cell_id) throws LeekRunException {
 		Cell target = ai.getState().getMap().getCell((int) cell_id);
 		Chip template = ai.getEntity().getChip((int) chip_id);

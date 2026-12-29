@@ -406,6 +406,53 @@ public class FightClass {
 		return null;
 	}
 
+	/** Les entités vivantes dans l'ordre de jeu, à partir de la première du tour. */
+	public static ArrayLeekValue getTurnOrder(EntityAI ai) throws LeekRunException {
+		return new ArrayLeekValue(ai, turnOrder(ai));
+	}
+
+	public static LegacyArrayLeekValue getTurnOrder_v1_3(EntityAI ai) throws LeekRunException {
+		return new LegacyArrayLeekValue(ai, turnOrder(ai));
+	}
+
+	private static Object[] turnOrder(EntityAI ai) {
+		return ai.getFight().getOrder().getEntities().stream().map(e -> (Object) (long) e.getFId()).toArray();
+	}
+
+	/** Celles qui jouent d'ici au prochain tour de l'entité, dans l'ordre. */
+	public static ArrayLeekValue getNextPlayers(EntityAI ai) throws LeekRunException {
+		return new ArrayLeekValue(ai, nextPlayers(ai));
+	}
+
+	public static LegacyArrayLeekValue getNextPlayers_v1_3(EntityAI ai) throws LeekRunException {
+		return new LegacyArrayLeekValue(ai, nextPlayers(ai));
+	}
+
+	private static Object[] nextPlayers(EntityAI ai) {
+		var order = ai.getFight().getOrder().getEntities();
+		int index = order.indexOf(ai.getEntity());
+		var ids = new Object[index < 0 ? order.size() : order.size() - 1];
+		for (int i = 0; i < ids.length; i++) ids[i] = (long) order.get((index + 1 + i) % order.size()).getFId();
+		return ids;
+	}
+
+	/** Finit le tour tout de suite, sans erreur : ce qui a été fait reste. */
+	public static Object endTurn(EntityAI ai) throws LeekRunException {
+		if (denyDuringHook(ai, "endTurn")) return null;
+		throw ai.stopTurn();
+	}
+
+	/** Combat de test seulement : l'équipe abandonne, le combat finit avec ce tour. */
+	public static Object surrender(EntityAI ai) throws LeekRunException {
+		if (denyDuringHook(ai, "surrender")) return null;
+		if (ai.getState().getContext() != Fight.CONTEXT_TEST) {
+			ai.addSystemLog(AILog.WARNING, com.leekwars.generator.leek.FarmerLog.SURRENDER_OUTSIDE_TEST, new String[0]);
+			return null;
+		}
+		ai.getState().surrender(ai.getEntity().getTeam());
+		throw ai.stopTurn();
+	}
+
 	public static long getPreviousPlayer(EntityAI ai) {
 		return fidOrMinusOne(ai.getFight().getOrder().getPreviousPlayer());
 	}

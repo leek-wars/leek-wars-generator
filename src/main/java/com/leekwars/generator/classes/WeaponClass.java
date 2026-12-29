@@ -304,6 +304,13 @@ public class WeaponClass {
 		return false;
 	}
 
+	/** La portée et la forme de tir de l'arme, d'une case à une autre : ni la ligne de vue, ni les PT, ni ce qui occupe les cases. */
+	public static boolean verifyWeaponRange(EntityAI ai, long weapon, long from, long to) {
+		var template = Weapons.getWeapon((int) weapon);
+		var map = ai.getState().getMap();
+		return template != null && map.verifyRange(map.getCell((int) from), map.getCell((int) to), template.getAttack());
+	}
+
 	public static ArrayLeekValue getWeaponTargets(EntityAI ai, long value1) throws LeekRunException {
 		return getWeaponTargets(ai, value1, null);
 	}

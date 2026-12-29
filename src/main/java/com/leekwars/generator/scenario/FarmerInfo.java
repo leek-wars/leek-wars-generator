@@ -9,6 +9,8 @@ public class FarmerInfo {
 	public String country;
 	/** Nombre de potions de restat possédées au début du combat — utilisé par setLoadout(). */
 	public int restatPotions;
+	/** Codes de ses trophées au début du combat (`fighter`), lus par hasTrophy(). */
+	public java.util.Set<String> trophies = java.util.Set.of();
 	/**
 	 * Pièces AMÉLIORÉES du stock libre de l'éleveur : le pot commun dans lequel les
 	 * setLoadout() de ses poireaux se servent, premier arrivé premier servi. Ce que ses
@@ -22,6 +24,10 @@ public class FarmerInfo {
 		json.put("name", name);
 		json.put("country", country);
 		json.put("restat_potions", restatPotions);
+		if (!trophies.isEmpty()) {
+			var array = json.putArray("trophies");
+			new java.util.TreeSet<>(trophies).forEach(array::add);
+		}
 		return json;
 	}
 }

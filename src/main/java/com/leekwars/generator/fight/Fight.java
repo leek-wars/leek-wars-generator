@@ -290,6 +290,19 @@ public class Fight {
 	public void computeWinner(boolean drawCheckLife) {
 		mWinteam = -1;
 
+		// Abandon : la seule autre équipe encore en vie gagne
+		if (state.getSurrenderedTeam() >= 0) {
+			int others = 0;
+			for (int t = 0; t < state.getTeams().size(); ++t) {
+				if (t == state.getSurrenderedTeam() || state.getTeams().get(t).containsChest()) continue;
+				if (state.getTeams().get(t).isDead() && state.getType() != State.TYPE_CAPTURE_FLAG) continue; // (ses poireaux y reviennent)
+				others++;
+				mWinteam = t;
+			}
+			if (others != 1) mWinteam = -1;
+			return;
+		}
+
 		if (state.getType() == State.TYPE_CHEST_HUNT) {
 			// Chest hunt (free-for-all): all alive players win if all chests are dead
 			if (!state.hasAliveChestTeam()) {

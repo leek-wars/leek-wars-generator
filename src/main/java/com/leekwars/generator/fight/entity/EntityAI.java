@@ -325,6 +325,11 @@ public class EntityAI extends AI {
 		return hookLoadActed;
 	}
 
+	/** L'arrêt silencieux du tour, à lever : le même que pour une entité morte en agissant (cf handleLeekRunException). */
+	public LeekRunException stopTurn() {
+		return new LeekRunException(Error.ENTITY_DIED);
+	}
+
 	/**
 	 * Porte des actions de combat en phase de hook, commune à toutes les fonctions concernées
 	 * (useWeapon, useChip, moveToward, setWeapon, say...).

@@ -117,6 +117,10 @@ public class Scenario {
 			if (((ObjectNode) farmerJson).has("restat_potions")) {
 				farmer.restatPotions = ((ObjectNode) farmerJson).get("restat_potions").intValue();
 			}
+			if (((ObjectNode) farmerJson).has("trophies")) {
+				farmer.trophies = new java.util.HashSet<>();
+				for (var trophy : farmerJson.get("trophies")) farmer.trophies.add(trophy.asString());
+			}
 			scenario.farmers.put(farmer.id, farmer);
 		}
 		for (var teamJson : (ArrayNode) json.get("teams")) {

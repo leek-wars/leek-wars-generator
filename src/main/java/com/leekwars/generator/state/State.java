@@ -209,6 +209,17 @@ public class State {
 	private java.util.Map<Integer, Integer> mRestatPotionsAvailable = new HashMap<>();
 	private java.util.Map<Integer, Integer> mRestatPotionsConsumed = new HashMap<>();
 
+	private final java.util.Map<Integer, java.util.Set<String>> mTrophies = new HashMap<>();
+
+	public void setTrophies(int farmer, java.util.Set<String> trophies) {
+		mTrophies.put(farmer, trophies);
+	}
+
+	/** L'éleveur avait-il ce trophée (son code, `fighter`) au début du combat ? */
+	public boolean hasTrophy(int farmer, String trophy) {
+		return mTrophies.getOrDefault(farmer, java.util.Set.of()).contains(trophy);
+	}
+
 	public void setRestatPotionsAvailable(int farmer, int count) {
 		mRestatPotionsAvailable.put(farmer, count);
 	}
@@ -977,6 +988,18 @@ public class State {
 		}
 	}
 
+	private int surrenderedTeam = -1;
+
+	/** L'équipe `team` abandonne (combats de test) : le combat finit avec le tour en cours. */
+	public void surrender(int team) {
+		if (surrenderedTeam < 0) surrenderedTeam = team;
+	}
+
+	/** L'équipe qui a abandonné, -1 si aucune. */
+	public int getSurrenderedTeam() {
+		return surrenderedTeam;
+	}
+
 	/**
 	 * Début d'un tour : chaque poireau mort depuis FLAG_RESPAWN_TURNS tours revient sur la case
 	 * libre de sa zone la plus proche du centre, avec toute sa vie max (l'érosion subie reste). Ses
@@ -1013,6 +1036,8 @@ public class State {
 	 * Determines if the fight is over : only one team is alive
 	 */
 	public boolean isFinished() {
+
+		if (surrenderedTeam >= 0) return true;
 
 		// Capture du drapeau : seule la capture finit le combat, ou la limite de tours. Une équipe
 		// entièrement morte ne perd pas : ses poireaux reviennent FLAG_RESPAWN_TURNS tours plus tard

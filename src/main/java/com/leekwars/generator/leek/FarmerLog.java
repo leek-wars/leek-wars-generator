@@ -47,6 +47,7 @@ public class FarmerLog {
 	public static final int HOOK_REQUIRES_TURN = 1012;
 	public static final int HOOK_TOP_LEVEL_ACTS = 1013;
 	public static final int LOADOUT_ITEMS_UNAVAILABLE = 1014;
+	public static final int SURRENDER_OUTSIDE_TEST = 1015;
 
 	private boolean tooMuchDebug = false;
 
