@@ -8,13 +8,13 @@ import com.leekwars.generator.state.Entity;
 
 public class ActionChestOpened implements Action {
 
-	private final Entity killer;
-	private final Entity chest;
-	private Map<Integer, Integer> resources;
+	private final int killer;
+	private final int chest;
+	private final Map<Integer, Integer> resources;
 
 	public ActionChestOpened(Entity killer, Entity chest, Map<Integer, Integer> resources) {
-		this.killer = killer;
-		this.chest = chest;
+		this.killer = killer.getFId();
+		this.chest = chest.getFId();
 		this.resources = resources;
 	}
 
@@ -23,8 +23,8 @@ public class ActionChestOpened implements Action {
 
 		ArrayNode retour = Json.createArray();
 		retour.add(Action.CHEST_OPENED);
-		retour.add(killer.getFId());
-		retour.add(chest.getFId());
+		retour.add(killer);
+		retour.add(chest);
 
 		var res = Json.createObject();
 		for (var r : resources.entrySet()) {

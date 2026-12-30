@@ -172,11 +172,7 @@ public class WeaponClass {
 		if (template == null) {
 			return null;
 		}
-		var result = new ArrayLeekValue(ai);
-		for (var feature : template.getAttack().getEffects()) {
-			result.pushNoClone(ai, ai.getFeatureArray(feature));
-		}
-		return result;
+		return ai.getFeatureArrays(template.getAttack().getEffects());
 	}
 
 	public static LegacyArrayLeekValue getWeaponEffects_v1_3(EntityAI ai) throws LeekRunException {
@@ -204,11 +200,7 @@ public class WeaponClass {
 		if (template == null) {
 			return null;
 		}
-		var retour = new ArrayLeekValue(ai);
-		for (var feature : template.getPassiveEffects()) {
-			retour.pushNoClone(ai, ai.getFeatureArray(feature));
-		}
-		return retour;
+		return ai.getFeatureArrays(template.getPassiveEffects());
 	}
 
 	public static LegacyArrayLeekValue getWeaponPassiveEffects_v1_3(EntityAI ai) throws LeekRunException {

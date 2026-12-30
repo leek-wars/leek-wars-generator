@@ -1966,21 +1966,25 @@ public class PolyglotEntityAI extends EntityAI {
 	/** Vrai si le nom apparait comme identifiant dans l'entree ou dans un fichier importable. */
 	private boolean sourceMentionsIdentifier(String name) {
 		return hookMentions.computeIfAbsent(name, n -> {
-			Pattern identifier = Pattern.compile("\\b" + Pattern.quote(n) + "\\b");
-			if (identifier.matcher(source).find()) {
+			if (mentionsIdentifier(source, n)) {
 				return true;
 			}
 			// Multi-fichiers : le hook peut etre pose depuis un module importe (globalThis.beforeFight = ...).
 			if (fileSystem != null) {
 				for (String path : fileSystem.filePaths()) {
-					String content = fileSystem.readFile(path);
-					if (content != null && identifier.matcher(content).find()) {
+					if (mentionsIdentifier(fileSystem.readFile(path), n)) {
 						return true;
 					}
 				}
 			}
 			return false;
 		});
+	}
+
+	/** {@code contains} d'abord : le motif teste chaque position, bien plus lent sur les fichiers ou le nom n'est pas ecrit. */
+	private static boolean mentionsIdentifier(String content, String name) {
+		return content != null && content.contains(name)
+				&& Pattern.compile("\\b" + Pattern.quote(name) + "\\b").matcher(content).find();
 	}
 
 	/**

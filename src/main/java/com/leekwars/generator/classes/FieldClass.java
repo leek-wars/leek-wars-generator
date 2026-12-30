@@ -269,10 +269,7 @@ public class FieldClass {
 		if (ignore instanceof Number) {
 
 			var l = ai.getFight().getEntity(ai.longint(ignore));
-			List<Cell> cells = new ArrayList<Cell>();
-			if (l != null && l.getCell() != null)
-				cells.add(l.getCell());
-			return ai.getState().getMap().verifyLoS(s, e, null, cells);
+			return ai.getState().getMap().hasLineOfSight(s, e, l != null ? l.getCell() : null, null);
 
 		} else if (ignore instanceof GenericArrayLeekValue array) {
 
@@ -288,13 +285,11 @@ public class FieldClass {
 					if (l != null) EntityAI.addCellOnce(cells, seen, l.getCell());
 				}
 			}
-			return ai.getState().getMap().verifyLoS(s, e, null, cells);
+			return ai.getState().getMap().hasLineOfSight(s, e, null, cells);
 
 		} else {
 
-			List<Cell> cells = new ArrayList<Cell>();
-			cells.add(ai.getEntity().getCell());
-			return ai.getState().getMap().verifyLoS(s, e, null, cells);
+			return ai.getState().getMap().hasLineOfSight(s, e, ai.getEntity().getCell(), null);
 		}
 	}
 

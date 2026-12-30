@@ -1,6 +1,7 @@
 package com.leekwars.generator.state;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -173,6 +174,7 @@ public abstract class Entity {
 	public State state;
 
 	private TreeMap<Integer, Chip> mChips = new TreeMap<Integer, Chip>();
+	private Collection<Chip> chipsView = Collections.unmodifiableCollection(mChips.values());
 
 	private List<Weapon> mWeapons = null;
 	private Weapon weapon = null;
@@ -329,6 +331,7 @@ public abstract class Entity {
 		// Defensive copies: addWeapon / applyLoadout mutate these.
 		this.mWeapons = new ArrayList<>(entity.mWeapons);
 		this.mChips = new TreeMap<>(entity.mChips);
+		this.chipsView = Collections.unmodifiableCollection(this.mChips.values());
 		this.weapon = entity.weapon;
 		this.mCooldown = new TreeMap<>(entity.mCooldown);
 		this.cooldownsView = Collections.unmodifiableMap(this.mCooldown);
@@ -1366,8 +1369,8 @@ public abstract class Entity {
 		return mChips.get(id);
 	}
 
-	public List<Chip> getChips() {
-		return new ArrayList<Chip>(mChips.values());
+	public Collection<Chip> getChips() {
+		return chipsView;
 	}
 
 	public int getSkin() {

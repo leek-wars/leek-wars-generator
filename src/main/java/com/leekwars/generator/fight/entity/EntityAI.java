@@ -1005,18 +1005,25 @@ public class EntityAI extends AI {
 	}
 
 	public GenericArrayLeekValue getFeatureArray(EffectParameters feature) throws LeekRunException {
-		var effect = newArray();
+		var effect = newArray(6);
 		effect.push(this, (long) feature.getId());
-		effect.push(this, feature.getValue1());
-		effect.push(this, feature.getValue1() + feature.getValue2());
+		effect.push(this, feature.getBoxedMin());
+		effect.push(this, feature.getBoxedMax());
 		effect.push(this, (long) feature.getTurns());
 		effect.push(this, (long) feature.getTargets());
 		effect.push(this, (long) feature.getModifiers());
 		return effect;
 	}
 
+	/** Les effets d'une puce, d'une arme ou d'un passif, un tableau par effet. */
+	public ArrayLeekValue getFeatureArrays(List<EffectParameters> features) throws LeekRunException {
+		var result = new ArrayLeekValue(this, features.size());
+		for (var feature : features) result.pushNoClone(this, getFeatureArray(feature));
+		return result;
+	}
+
 	public GenericArrayLeekValue getEffectArray(Effect effect) throws LeekRunException {
-		var retour = newArray();
+		var retour = newArray(8);
 		retour.push(this, (long) effect.getId());
 		retour.push(this, (long) effect.value);
 		retour.push(this, (long) effect.getCaster().getFId());

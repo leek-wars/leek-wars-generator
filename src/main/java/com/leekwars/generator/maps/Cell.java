@@ -23,11 +23,14 @@ public class Cell {
 
 	int x, y;
 	int composante;
-	// Generational A* tracking: cell is visited/closed iff field matches Map.astarRun.
+	// Generational A* tracking: cell is visited/closed/a goal iff field matches Map.astarRun.
 	int astarVisitedRun = 0;
 	int astarClosedRun = 0;
+	int astarEndRun = 0;
+	// Indice de la case d'arrivée la plus proche (cf Map.distanceToEnds)
+	int astarNearestEnd = 0;
 	short cost = 0;
-	Cell parent = null;
+	int parent = 0; // id de la case d'où vient le chemin
 
 	public Cell(Map map, int id) {
 		this(map, id, null);

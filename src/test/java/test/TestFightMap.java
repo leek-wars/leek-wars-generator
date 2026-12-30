@@ -5,7 +5,13 @@ import static org.junit.Assert.fail;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.PriorityQueue;
+import java.util.Random;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -147,6 +153,122 @@ public class TestFightMap {
 			int[] ids = path.stream().mapToInt(Cell::getId).toArray();
 			Assert.assertArrayEquals(e[0] + " -> " + e[1], Arrays.copyOfRange(e, 2, e.length), ids);
 		}
+	}
+
+	/** Une carte au hasard : `obstacles` tirages d'obstacles, `entities` d'entités. */
+	private static Map randomMap(Random random, int obstacles, int entities) {
+		Map map = new Map(18, 18);
+		for (int i = 0; i < obstacles; i++) map.getCell(random.nextInt(map.getNbCell())).setObstacle(1, 1);
+		for (int i = 0; i < entities; i++) {
+			Cell cell = map.getCell(random.nextInt(map.getNbCell()));
+			if (cell.available(map)) map.setEntity(new Leek(i + 1, "L" + i), cell);
+		}
+		return map;
+	}
+
+	private static List<Cell> randomCells(Random random, Map map, int count) {
+		var cells = new LinkedHashSet<Cell>();
+		for (int i = 0; i < count; i++) cells.add(map.getCell(random.nextInt(map.getNbCell())));
+		return new ArrayList<>(cells);
+	}
+
+	/**
+	 * Vers plusieurs arrivées, l'A* rend case pour case le chemin de sa version directe : une PriorityQueue
+	 * et la distance à chaque arrivée, sans l'arrêt anticipé de la recherche de la plus proche. Si un JDK
+	 * change l'ordre des égalités de sa PriorityQueue, c'est cette version directe qu'il faut corriger :
+	 * celui de l'A* est figé (cf aStarTieBreakingIsFrozen).
+	 */
+	@Test
+	public void aStarToSeveralEndsMatchesTheDirectVersion() {
+		var random = new Random(4744);
+		for (int i = 0; i < 3000; i++) {
+			Map map = randomMap(random, random.nextInt(120), random.nextInt(12));
+			Cell start = map.getCell(random.nextInt(map.getNbCell()));
+			List<Cell> ends = randomCells(random, map, 1 + random.nextInt(i % 2 == 0 ? 4 : 80));
+			List<Cell> ignored = randomCells(random, map, random.nextInt(60));
+			long before = map.getSearchedCells();
+			List<Cell> path = map.getAStarPath(start, ends, ignored);
+			int[] searched = { 0 };
+			Assert.assertEquals("carte " + i, directAStar(map, start, ends, ignored, searched), path);
+			// Les cases parcourues sont facturées aux IA
+			Assert.assertEquals("carte " + i, searched[0], map.getSearchedCells() - before);
+		}
+	}
+
+	private static List<Cell> directAStar(Map map, Cell start, List<Cell> ends, List<Cell> ignored, int[] searched) {
+		if (ends.contains(start)) return null;
+		record Entry(Cell cell, int weight) {}
+		var queue = new PriorityQueue<Entry>(Comparator.comparingInt(Entry::weight));
+		var costs = new HashMap<Cell, Integer>();
+		var parents = new HashMap<Cell, Cell>();
+		var closed = new HashSet<Cell>();
+		costs.put(start, 0);
+		queue.add(new Entry(start, 0));
+		while (!queue.isEmpty()) {
+			Cell u = queue.poll().cell();
+			if (!closed.add(u)) continue;
+			searched[0]++;
+			if (ends.contains(u)) {
+				var path = new ArrayList<Cell>();
+				for (Cell c = u; c != start; c = parents.get(c)) path.add(0, c);
+				if (u.getPlayer(map) != null && !ignored.contains(u)) path.remove(path.size() - 1);
+				return path;
+			}
+			for (Cell c : map.getCellsAround(u)) {
+				if (c == null || closed.contains(c) || !c.isWalkable()) continue;
+				if (c.getPlayer(map) != null && !ignored.contains(c) && !ends.contains(c)) continue;
+				int cost = costs.get(u) + 1;
+				if (costs.containsKey(c) && cost >= costs.get(c)) continue;
+				costs.put(c, cost);
+				parents.put(c, u);
+				queue.add(new Entry(c, cost + Pathfinding.getCaseDistance(c, ends)));
+			}
+		}
+		return null;
+	}
+
+	/** La ligne de vue, contre une version qui liste d'abord les cases traversées. */
+	@Test
+	public void lineOfSightMatchesTheListedCells() {
+		var random = new Random(4744);
+		int visible = 0;
+		for (int i = 0; i < 400; i++) {
+			Map map = randomMap(random, random.nextInt(60), random.nextInt(60));
+			for (int j = 0; j < 200; j++) {
+				Cell start = map.getCell(random.nextInt(map.getNbCell())), end = map.getCell(random.nextInt(map.getNbCell()));
+				List<Cell> ignored = randomCells(random, map, random.nextInt(100));
+				Cell one = ignored.isEmpty() ? null : ignored.get(0);
+				boolean expected = listedLineOfSight(map, start, end, ignored);
+				Assert.assertEquals(expected, map.verifyLoS(start, end, null, ignored));
+				Assert.assertEquals(listedLineOfSight(map, start, end, one == null ? List.of() : List.of(one)), map.hasLineOfSight(start, end, one, null));
+				if (expected) visible++;
+			}
+		}
+		Assert.assertTrue(visible > 1000);
+	}
+
+	private static boolean listedLineOfSight(Map map, Cell start, Cell end, List<Cell> ignored) {
+		int a = Math.abs(start.getY() - end.getY()), b = Math.abs(start.getX() - end.getX());
+		int dx = start.getX() > end.getX() ? -1 : 1, dy = start.getY() < end.getY() ? 1 : -1;
+		// Par colonne : la première ligne et le nombre de cases traversées
+		var columns = new ArrayList<int[]>();
+		int h = 0;
+		for (int i = 0; i < b; i++) {
+			double y = 0.5 + (i * 2 + 1) * ((double) a / b / 2);
+			columns.add(new int[] { h, (int) Math.ceil(y - 0.00001) - h });
+			h = (int) Math.floor(y + 0.00001);
+		}
+		columns.add(new int[] { h, a + 1 - h });
+		for (int i = 0; i < columns.size(); i++) {
+			for (int j = 0; j < columns.get(i)[1]; j++) {
+				Cell cell = map.getCell(start.getX() + i * dx, start.getY() + (columns.get(i)[0] + j) * dy);
+				if (cell == null || !cell.isWalkable()) return false;
+				if (cell.available(map) || cell == start) continue;
+				if (cell == end) return true;
+				if (!ignored.contains(cell)) return false;
+			}
+		}
+		return true;
 	}
 
 	@Test

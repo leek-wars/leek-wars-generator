@@ -253,11 +253,7 @@ public class ChipClass {
 		if (chip == null) {
 			return null;
 		}
-		var retour = new ArrayLeekValue(ai);
-		for (var feature : chip.getAttack().getEffects()) {
-			retour.pushNoClone(ai, ai.getFeatureArray(feature));
-		}
-		return retour;
+		return ai.getFeatureArrays(chip.getAttack().getEffects());
 	}
 
 	public static long summon(EntityAI ai, long chip, long cell, FunctionLeekValue summonAI) throws LeekRunException {

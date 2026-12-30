@@ -432,7 +432,7 @@ public class EntityClass {
 
 	public static ArrayLeekValue getWeapons(EntityAI ai) throws LeekRunException {
 		var l = ai.getEntity();
-		var retour = new ArrayLeekValue(ai);
+		var retour = new ArrayLeekValue(ai, l.getWeapons().size());
 		for (var weapon : l.getWeapons()) {
 			retour.push(ai, (long) weapon.getId());
 		}
@@ -452,7 +452,7 @@ public class EntityClass {
 	public static ArrayLeekValue getWeapons(EntityAI ai, Object value) throws LeekRunException {
 		var l = resolveStatTarget(ai, value);
 		if (l == null) return null;
-		var retour = new ArrayLeekValue(ai);
+		var retour = new ArrayLeekValue(ai, l.getWeapons().size());
 		for (var weapon : l.getWeapons()) {
 			retour.push(ai, (long) weapon.getId());
 		}
@@ -506,8 +506,9 @@ public class EntityClass {
 
 	public static ArrayLeekValue getChips(EntityAI ai) throws LeekRunException {
 		var l = ai.getEntity();
-		var result = new ArrayLeekValue(ai, l.getChips().size());
-		for (var chip : l.getChips()) {
+		var chips = l.getChips();
+		var result = new ArrayLeekValue(ai, chips.size());
+		for (var chip : chips) {
 			result.push(ai, (long) chip.getId());
 		}
 		return result;
@@ -516,8 +517,9 @@ public class EntityClass {
 	public static ArrayLeekValue getChips(EntityAI ai, Object value) throws LeekRunException {
 		var l = resolveStatTarget(ai, value);
 		if (l == null) return null;
-		var result = new ArrayLeekValue(ai);
-		for (var chip : l.getChips()) {
+		var chips = l.getChips();
+		var result = new ArrayLeekValue(ai, chips.size());
+		for (var chip : chips) {
 			result.push(ai, (long) chip.getId());
 		}
 		return result;
@@ -656,21 +658,13 @@ public class EntityClass {
 
 	public static ArrayLeekValue getPassiveEffects(EntityAI ai) throws LeekRunException {
 		var l = ai.getEntity();
-		var retour = new ArrayLeekValue(ai, l.getPassiveEffects().size());
-		for (var feature : l.getPassiveEffects()) {
-			retour.pushNoClone(ai, ai.getFeatureArray(feature));
-		}
-		return retour;
+		return ai.getFeatureArrays(l.getPassiveEffects());
 	}
 
 	public static ArrayLeekValue getPassiveEffects(EntityAI ai, Object value) throws LeekRunException {
 		var l = resolveStatTarget(ai, value);
 		if (l == null) return null;
-		var retour = new ArrayLeekValue(ai);
-		for (var feature : l.getPassiveEffects()) {
-			retour.pushNoClone(ai, ai.getFeatureArray(feature));
-		}
-		return retour;
+		return ai.getFeatureArrays(l.getPassiveEffects());
 	}
 
 	public static LegacyArrayLeekValue getPassiveEffects_v1_3(EntityAI ai, Object value) throws LeekRunException {

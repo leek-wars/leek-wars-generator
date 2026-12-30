@@ -268,7 +268,8 @@ public class Generator {
 					registerManager.saveRegisters(entity.getId(), entity.getRegisters().toJSONString(), entity.getRegisters().isNew());
 				}
 			}
-			Log.i(TAG, "SHA-1: " + Util.sha1(outcome.toString()));
+			// Sérialise tout le combat, logs compris
+			Log.i(TAG, () -> "SHA-1: " + Util.sha1(outcome.toString()));
 			Log.s(TAG, "Fight generated!");
 
 			return outcome;

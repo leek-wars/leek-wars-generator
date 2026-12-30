@@ -1,5 +1,7 @@
 package com.leekwars.generator;
 
+import java.util.function.Supplier;
+
 public class Log {
 
 	private static boolean enabled = false;
@@ -11,6 +13,10 @@ public class Log {
 	public static void i(String tag, String s) {
 		if (enabled)
 			System.err.println("[" + Util.BLUE + tag + Util.END_COLOR + "] " + s);
+	}
+	/** Pour un message cher à écrire : construit seulement si le journal est allumé. */
+	public static void i(String tag, Supplier<String> s) {
+		if (enabled) i(tag, s.get());
 	}
 	public static void s(String tag, String s) {
 		if (enabled)

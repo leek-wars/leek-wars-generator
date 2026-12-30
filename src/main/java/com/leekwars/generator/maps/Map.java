@@ -51,11 +51,14 @@ public class Map {
 	private long searchedCells = 0;
 	// Tas de l'A* : l'algorithme de java.util.PriorityQueue de JDK 25, recopié pour figer l'ordre des
 	// égalités (donc les chemins et la relecture des combats) quoi que fasse le JDK ensuite, sur des
-	// poids entiers et des tableaux réutilisés d'une recherche à l'autre. Une seule recherche à la
-	// fois par carte, comme les marques astarRun des cases
-	private Cell[] heapCells = new Cell[64];
-	private int[] heapWeights = new int[64];
+	// poids entiers et un tableau réutilisé d'une recherche à l'autre. Une seule recherche à la
+	// fois par carte, comme les marques astarRun des cases. Une entrée : le poids sur les 32 bits du haut,
+	// l'id de la case en bas (ranger des références coûterait une barrière du GC par déplacement)
+	private long[] heap = new long[64];
 	private int heapSize = 0;
+	// Coordonnées des cases d'arrivée de l'A* en cours, relues à chaque empilement par l'heuristique
+	private int[] endX = new int[16];
+	private int[] endY = new int[16];
 
 	public static Map generateMap(State state, int context, int width, int height, int obstacles_count, List<Team> teams, ObjectNode custom_map) {
 
@@ -803,78 +806,62 @@ public class Map {
 	}
 
 	public boolean verifyLoS(Cell start, Cell end, Attack attack) {
-
-		List<Cell> ignoredCells = new ArrayList<Cell>();
-		ignoredCells.add(start);
-
+		if (!attack.needLos()) return true;
 		// Ignore first entity in area for Area first in line
-		if (attack.getArea() == Area.TYPE_FIRST_IN_LINE) {
-			Cell cell = getFirstEntity(start, end, attack.getMinRange(), attack.getMaxRange());
-			if (cell != null) {
-				ignoredCells.add(cell);
-			}
-		}
-		return verifyLoS(start, end, attack, ignoredCells);
+		Cell first = attack.getArea() == Area.TYPE_FIRST_IN_LINE
+			? getFirstEntity(start, end, attack.getMinRange(), attack.getMaxRange()) : null;
+		return hasLineOfSight(start, end, first, null);
 	}
 
 	public boolean verifyLoS(Cell start, Cell end, Attack attack, List<Cell> ignoredCells) {
+		if (attack != null && !attack.needLos()) return true;
+		return hasLineOfSight(start, end, null, ignoredCells);
+	}
 
-		boolean needLos = attack == null ? true : attack.needLos();
-		if (!needLos) {
-			return true;
-		}
+	/**
+	 * Ligne de vue de `start` à `end`. Leurs entités ne la bloquent jamais ; celles de `ignored` et de
+	 * `ignoredCells` (null : aucune) non plus. Une des fonctions les plus appelées par les IA : rien n'y
+	 * est alloué.
+	 */
+	public boolean hasLineOfSight(Cell start, Cell end, Cell ignored, List<Cell> ignoredCells) {
 
 		int a = Math.abs(start.getY() - end.getY());
 		int b = Math.abs(start.getX() - end.getX());
 		int dx = start.getX() > end.getX() ? -1 : 1;
 		int dy = start.getY() < end.getY() ? 1 : -1;
-		// Par colonne : la première ligne et le nombre de cases traversées
-		int[] path = new int[(b + 1) * 2];
-		int k = 0;
+		double d = (double) a / (double) b / 2.0; // lu seulement si b > 0
 
-		if (b == 0) {
-			path[k++] = 0;
-			path[k++] = a + 1;
-		} else {
-			double d = (double) a / (double) b / 2.0;
-			int h = 0;
-			for (int i = 0; i < b; ++i) {
+		// Colonne par colonne : les cases traversées vont de la ligne `from` à la ligne `to`, exclue
+		int from = 0;
+		for (int i = 0; i <= b; ++i) {
+			int to = a + 1, next = 0;
+			if (i < b) {
 				double y = 0.5 + (i * 2 + 1) * d;
-				path[k++] = h;
-				path[k++] = (int) Math.ceil(y - 0.00001) - h;
-				h = (int) Math.floor(y + 0.00001);
+				to = (int) Math.ceil(y - 0.00001);
+				next = (int) Math.floor(y + 0.00001);
 			}
-			path[k++] = h;
-			path[k++] = a + 1 - h;
-		}
+			for (int j = from; j < to; ++j) {
 
-		for (int p = 0; p < path.length; p += 2) {
-			for (int i = 0; i < path[p + 1]; ++i) {
+				Cell cell = getCell(start.getX() + i * dx, start.getY() + j * dy);
 
-				Cell cell = getCell(start.getX() + (p / 2) * dx, start.getY() + (path[p] + i) * dy);
-
-				if (cell == null)
+				if (cell == null || !cell.isWalkable())
 					return false;
 
-				if (needLos) {
-					if (!cell.isWalkable()) {
-						return false;
+				if (getEntity(cell) != null) {
+					// Première ou dernière cellule occupée par quelqu'un,
+					// c'est OK
+					if (cell.getId() == start.getId()) {
+						continue;
 					}
-					if (!cell.available(this)) {
-						// Première ou dernière cellule occupée par quelqu'un,
-						// c'est OK
-						if (cell.getId() == start.getId()) {
-							continue;
-						}
-						if (cell.getId() == end.getId()) {
-							return true;
-						}
-						if (!ignoredCells.contains(cell)) {
-							return false;
-						}
+					if (cell.getId() == end.getId()) {
+						return true;
+					}
+					if (cell != ignored && (ignoredCells == null || !ignoredCells.contains(cell))) {
+						return false;
 					}
 				}
 			}
+			from = next;
 		}
 		return true;
 	}
@@ -1098,22 +1085,31 @@ public class Map {
 			for (Cell c : cells) {
 				c.astarVisitedRun = 0;
 				c.astarClosedRun = 0;
+				c.astarEndRun = 0;
 			}
 			astarRun = 1;
 		}
 		final int run = astarRun;
 
-		// Cases d'arrivée en tableau, parcouru par l'heuristique à chaque empilement et pour
-		// l'appartenance (par identité, comme List.contains : Cell n'a pas d'equals)
-		final Cell[] ends = endCells.toArray(new Cell[0]);
+		final int ends = endCells.size();
+		if (endX.length < ends) {
+			endX = new int[ends * 2];
+			endY = new int[ends * 2];
+		}
+		for (int i = 0; i < ends; i++) {
+			Cell end = endCells.get(i);
+			end.astarEndRun = run;
+			endX[i] = end.x;
+			endY[i] = end.y;
+		}
 
 		heapSize = 0;
 		c1.cost = 0;
 		c1.astarVisitedRun = run;
-		heapAdd(c1, 0);
+		distanceToEnds(c1, ends, 0, 0);
 
-		while (heapSize > 0) {
-			Cell u = heapPoll();
+		// `c1` d'abord, sans passer par le tas (elle peut venir d'une autre carte), puis la case la moins chère
+		for (Cell u = c1; u != null; u = heapSize > 0 ? cells.get(heapPoll()) : null) {
 			// Lazy deletion : la première fois qu'une case sort du tas, son coût est
 			// optimal (heuristique consistante + poids figés) ; on la ferme. Les
 			// entrées périmées d'une case déjà fermée qui remontent ensuite sont
@@ -1122,12 +1118,12 @@ public class Map {
 			u.astarClosedRun = run;
 			searchedCells++;
 
-			if (containsCell(ends, u)) {
+			if (u.astarEndRun == run) {
 				List<Cell> result = new ArrayList<>(u.cost);
 				int s = u.cost;
 				while (s-- >= 1) {
 					result.add(u);
-					u = u.parent;
+					u = cells.get(u.parent);
 				}
 				Collections.reverse(result);
 				Cell last = result.get(result.size() - 1);
@@ -1138,70 +1134,84 @@ public class Map {
 				return result;
 			}
 
+			final int near = u.astarNearestEnd;
+			final int floor = Math.abs(u.x - endX[near]) + Math.abs(u.y - endY[near]) - 1;
 			for (Cell c : cellsAround(u)) {
 				if (c == null || c.astarClosedRun == run || !c.isWalkable()) continue;
 				if (c.getPlayer(this) != null) {
 					boolean inIgnore = cells_to_ignore != null && cells_to_ignore.contains(c);
-					boolean inEnd = containsCell(ends, c);
+					boolean inEnd = c.astarEndRun == run;
 					if (!inIgnore && !inEnd) continue;
 				}
 
 				boolean visited = c.astarVisitedRun == run;
 				if (!visited || u.cost + 1 < c.cost) {
 					c.cost = (short) (u.cost + 1);
-					c.parent = u;
+					c.parent = u.getId();
 					c.astarVisitedRun = run;
-					heapAdd(c, c.cost + Pathfinding.getCaseDistance(c, ends));
+					heapAdd(c, c.cost + distanceToEnds(c, ends, near, floor));
 				}
 			}
 		}
 		return null;
 	}
 
-	private static boolean containsCell(Cell[] cells, Cell cell) {
-		for (Cell c : cells) if (c == cell) return true;
-		return false;
+	/**
+	 * L'heuristique de l'A* : distance de `cell` à la plus proche des `ends` cases d'arrivée, dont elle
+	 * retient l'indice. `near` est l'indice retenu par une voisine, à la distance `floor` + 1 : d'une case
+	 * à sa voisine la distance change de 1 au plus, la recherche s'arrête donc à la première arrivée
+	 * à `floor`, qui est souvent la même.
+	 */
+	private int distanceToEnds(Cell cell, int ends, int near, int floor) {
+		final int[] xs = endX, ys = endY;
+		final int x = cell.x, y = cell.y;
+		int best = near;
+		int distance = Math.abs(x - xs[near]) + Math.abs(y - ys[near]);
+		for (int i = 0; i < ends && distance > floor; i++) {
+			int d = Math.abs(x - xs[i]) + Math.abs(y - ys[i]);
+			if (d < distance) {
+				distance = d;
+				best = i;
+			}
+		}
+		cell.astarNearestEnd = best;
+		return distance;
 	}
 
 	/** PriorityQueue.offer (siftUpUsingComparator), le poids pour comparateur. */
 	private void heapAdd(Cell cell, int weight) {
 		int k = heapSize;
-		if (k >= heapCells.length) {
-			heapCells = Arrays.copyOf(heapCells, k * 2);
-			heapWeights = Arrays.copyOf(heapWeights, k * 2);
-		}
+		if (k >= heap.length) heap = Arrays.copyOf(heap, k * 2);
+		final long[] h = heap;
 		while (k > 0) {
 			int parent = (k - 1) >>> 1;
-			if (weight >= heapWeights[parent]) break;
-			heapCells[k] = heapCells[parent];
-			heapWeights[k] = heapWeights[parent];
+			long p = h[parent];
+			if (weight >= p >> 32) break;
+			h[k] = p;
 			k = parent;
 		}
-		heapCells[k] = cell;
-		heapWeights[k] = weight;
+		h[k] = (long) weight << 32 | cell.getId();
 		heapSize++;
 	}
 
-	/** PriorityQueue.poll (siftDownUsingComparator). */
-	private Cell heapPoll() {
-		Cell result = heapCells[0];
+	/** PriorityQueue.poll (siftDownUsingComparator) : l'id de la case. */
+	private int heapPoll() {
+		final long[] h = heap;
+		int result = (int) h[0];
 		int n = --heapSize;
-		Cell x = heapCells[n];
-		int weight = heapWeights[n];
-		if (n > 0) {
-			int k = 0, half = n >>> 1;
-			while (k < half) {
-				int child = (k << 1) + 1;
-				int right = child + 1;
-				if (right < n && heapWeights[child] > heapWeights[right]) child = right;
-				if (weight <= heapWeights[child]) break;
-				heapCells[k] = heapCells[child];
-				heapWeights[k] = heapWeights[child];
-				k = child;
-			}
-			heapCells[k] = x;
-			heapWeights[k] = weight;
+		long x = h[n];
+		long weight = x >> 32;
+		int k = 0, half = n >>> 1;
+		while (k < half) {
+			int child = (k << 1) + 1;
+			int right = child + 1;
+			long c = h[child];
+			if (right < n && c >> 32 > h[right] >> 32) c = h[child = right];
+			if (weight <= c >> 32) break;
+			h[k] = c;
+			k = child;
 		}
+		h[k] = x;
 		return result;
 	}
 
