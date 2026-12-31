@@ -1291,7 +1291,7 @@ public class TestPolyglotObjectApi extends FightTestBase {
 	}
 
 	/**
-	 * GraalPy s'annonce Python 3.12 mais son module `math` n'a ni cbrt ni exp2 (CPython 3.11+),
+	 * GraalPy s'annonce Python 3.13 mais son module `math` n'a ni cbrt ni exp2 (CPython 3.11+),
 	 * une IA Python plantait en AttributeError sur math.cbrt. Le prélude les comble dans `math` même,
 	 * en Python pur, avec les erreurs de CPython sur une entrée non numérique.
 	 */

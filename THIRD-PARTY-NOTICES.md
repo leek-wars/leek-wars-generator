@@ -8,7 +8,7 @@ Docker image also contain the following third-party software, under their own li
 | [LeekScript](https://github.com/leek-wars/leekscript) | master | MIT | jar |
 | [GraalVM Polyglot API, Truffle, GraalVM SDK](https://github.com/oracle/graal) (`polyglot`, `truffle-api`, `collections`, `jniutils`, `nativebridge`, `nativeimage`, `word`) | 25.1.3 | [UPL-1.0](https://oss.oracle.com/licenses/upl/) | jar |
 | [Leek Wars GraalVM isolate](https://github.com/leek-wars/leek-wars-graal-isolate) (`libpolyglotisolate.so`): native image of GraalJS, GraalPy and Truffle, built from [oracle/graal](https://github.com/oracle/graal), [oracle/graaljs](https://github.com/oracle/graaljs) and [oracle/graalpython](https://github.com/oracle/graalpython) | 25.1.3 (`libs/isolate-image.txt`) | UPL-1.0; the Substrate VM runtime compiled into the image: [GPL-2.0 with Classpath Exception](https://openjdk.org/legal/gplv2+ce.html); see that repository for the full list | jar |
-| Python standard library (in GraalPy) | 3.12 | [PSF-2.0](https://docs.python.org/3/license.html) | jar |
+| Python standard library (in GraalPy) | 3.13 | [PSF-2.0](https://docs.python.org/3/license.html) | jar |
 | [ICU](https://github.com/unicode-org/icu) (in GraalJS) | | [Unicode-3.0](https://www.unicode.org/license.txt) | jar |
 | Compression libraries of GraalPy: [bzip2](https://sourceware.org/bzip2/), [XZ Utils](https://tukaani.org/xz/), [zlib](https://zlib.net/) | | bzip2 license, 0BSD, Zlib | jar |
 | [TypeScript](https://github.com/microsoft/TypeScript) compiler (`typescript.js.gz`) | 5.8 | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) | jar |
