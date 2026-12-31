@@ -148,7 +148,8 @@ public class TestPolyglotHostCell extends FightTestBase {
 	/**
 	 * Des rappels de weakref en Python : le premier appelle l'API du jeu, les autres comptent leurs passages.
 	 * Les objets meurent pendant le tour, leurs rappels attendent la fin du tour. gc.collect() ne fait rien en
-	 * combat : 30 Mo alloues par tour font passer le GC de l'isolate.
+	 * combat : 100 Mo alloues par tour font passer le GC de l'isolate, dont la jeune
+	 * generation tient environ 330 Mo.
 	 */
 	private static final String WEAKREFS = """
 		import weakref, gc
@@ -171,7 +172,7 @@ public class TestPolyglotHostCell extends FightTestBase {
 		        a = A()
 		        refs.append(weakref.ref(a, cb if i else game))
 		        del a
-		    junk = [bytearray(100000) for _ in range(300)]
+		    junk = [bytearray(100000) for _ in range(1000)]
 		""";
 
 	/** Operations des tours d'un combat de 8 tours de WEAKREFS ; registres 'ran' et 'refused' a la fin. */
