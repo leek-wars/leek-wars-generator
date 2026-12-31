@@ -518,6 +518,7 @@ public class FightFunctions {
 		}).since(5);
 		method("getTurnOrder", "Fight", 100, true, Type.ARRAY_INT, new Type[0]);
 		method("getNextPlayers", "Fight", 100, true, Type.ARRAY_INT, new Type[0]);
+		// Rend la main dans beforeFight() et afterFight(), refusé avec un avertissement : pour l'analyse, c'est tout de même la fin de la branche
 		method("endTurn", "Fight", 1, true, Type.VOID, new Type[0]).setNeverReturns();
 		method("surrender", "Fight", 1, true, Type.VOID, new Type[0]);
 		method("getCellToUseWeapon", "Fight", FightClass.FULL_SEARCH_COST, true, new CallableVersion[] {
