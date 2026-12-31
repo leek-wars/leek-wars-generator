@@ -909,7 +909,6 @@ public class PolyglotEntityAI extends EntityAI {
 			if (hostCellEnabled && statementCounter != null && !externalIsolate) {
 				attachHostCell();
 			}
-			PolyglotAPIBridge.install(context, languageId, this);
 			installDeterminismGuards();
 			heapSize = PolyglotSandbox.heapSizeBinding(context);
 			heapMeasured = false;
@@ -1288,8 +1287,8 @@ public class PolyglotEntityAI extends EntityAI {
 	 * Python les equivalents sont des natifs de l'hote (Math.cos, math.cos...) qui ne coutaient que
 	 * leurs expressions. On enveloppe les natifs qui ont un equivalent LeekScript de cout > 1 pour leur
 	 * facturer le MEME cout, via l'accumulateur du charge guard (pas d'aller-retour hote par appel).
-	 * Les couts arrivent par {@code __lw_stdcosts_json} (registre LeekScript serialise par l'hote) :
-	 * une seule source de verite. Evalue APRES objects.js/py (math.cbrt est un shim du prelude Python)
+	 * Les couts viennent du registre LeekScript, une seule source de verite : {@code __lw_stdcosts_json} en JS,
+	 * inscrits dans le texte du prelude en Python. Evalue APRES objects.js/py (math.cbrt est un shim du prelude Python)
 	 * et sous une source lw: (non comptee). Math.random en JS est scelle par la garde de determinisme
 	 * (non configurable) : non facturable, cout 3 non applique.
 	 */
@@ -1303,35 +1302,23 @@ public class PolyglotEntityAI extends EntityAI {
 		+ "if(c>1&&typeof o==='function'){try{Object.defineProperty(Math,n,{value:bill(o,c),writable:false,configurable:false});}catch(e){}}});"
 		+ "})();";
 	private static final String PY_NATIVE_COSTS =
-		"import builtins as _lwnb, math as _lwnm, random as _lwnr\n"
-		+ "def _lw_bill_natives():\n"
-		+ "    _bill = getattr(_lwnb, '__lw_bill', None)\n"
-		+ "    if _bill is None:\n"
-		+ "        return\n"
-		+ "    costs = eval(__lw_stdcosts_json, {'__builtins__': {}}, {})\n"
+		"def _lw_bill_natives():\n"
+		+ "    import builtins, math, random\n"
+		+ "    costs = " + stdCostsJson() + "\n"
 		// (nom LeekScript, module, attribut natif). pow : builtin ET math.pow ; randInt : randrange ET randint.
-		+ "    table = [('cos', _lwnm, 'cos'), ('sin', _lwnm, 'sin'), ('tan', _lwnm, 'tan'), ('acos', _lwnm, 'acos'),\n"
-		+ "        ('asin', _lwnm, 'asin'), ('atan', _lwnm, 'atan'), ('atan2', _lwnm, 'atan2'), ('sqrt', _lwnm, 'sqrt'),\n"
-		+ "        ('cbrt', _lwnm, 'cbrt'), ('exp', _lwnm, 'exp'), ('log', _lwnm, 'log'), ('log2', _lwnm, 'log2'),\n"
-		+ "        ('log10', _lwnm, 'log10'), ('pow', _lwnm, 'pow'), ('pow', _lwnb, 'pow'), ('hypot', _lwnm, 'hypot'),\n"
-		+ "        ('toRadians', _lwnm, 'radians'), ('toDegrees', _lwnm, 'degrees'), ('rand', _lwnr, 'random'),\n"
-		+ "        ('randInt', _lwnr, 'randrange'), ('randInt', _lwnr, 'randint'), ('randReal', _lwnr, 'uniform'),\n"
-		+ "        ('binString', _lwnb, 'bin'), ('hexString', _lwnb, 'hex')]\n"
+		+ "    table = [('cos', math, 'cos'), ('sin', math, 'sin'), ('tan', math, 'tan'), ('acos', math, 'acos'),\n"
+		+ "        ('asin', math, 'asin'), ('atan', math, 'atan'), ('atan2', math, 'atan2'), ('sqrt', math, 'sqrt'),\n"
+		+ "        ('cbrt', math, 'cbrt'), ('exp', math, 'exp'), ('log', math, 'log'), ('log2', math, 'log2'),\n"
+		+ "        ('log10', math, 'log10'), ('pow', math, 'pow'), ('pow', builtins, 'pow'), ('hypot', math, 'hypot'),\n"
+		+ "        ('toRadians', math, 'radians'), ('toDegrees', math, 'degrees'), ('rand', random, 'random'),\n"
+		+ "        ('randInt', random, 'randrange'), ('randInt', random, 'randint'), ('randReal', random, 'uniform'),\n"
+		+ "        ('binString', builtins, 'bin'), ('hexString', builtins, 'hex')]\n"
 		+ "    for ls, mod, attr in table:\n"
 		+ "        c = costs.get(ls, 0)\n"
 		+ "        orig = getattr(mod, attr, None)\n"
 		+ "        if c > 1 and orig is not None:\n"
-		+ "            setattr(mod, attr, _bill(orig, c))\n"
-		+ "_lw_bill_natives()\n"
-		+ "try:\n"
-		+ "    delattr(_lwnb, '__lw_bill')\n"
-		+ "except Exception:\n"
-		+ "    pass\n"
-		+ "for _lwn in ('_lw_bill_natives', '_lwnb', '_lwnm', '_lwnr', '__lw_stdcosts_json', '_lwn'):\n"
-		+ "    try:\n"
-		+ "        del globals()[_lwn]\n"
-		+ "    except Exception:\n"
-		+ "        pass\n";
+		+ "            setattr(mod, attr, __lw_bill(orig, c))\n"
+		+ "_lw_bill_natives()\n";
 
 	private static String stdCostsJson;
 
@@ -1368,11 +1355,10 @@ public class PolyglotEntityAI extends EntityAI {
 	// GraalPython fournit print, mais sa sortie part dans le nullOutputStream du sandbox (jetee) : une IA
 	// qui fait print() ne verrait RIEN. On reroute print vers debug() (le log de combat, visible dans le
 	// rapport, avec ses limites anti-spam) -> les IA Python peuvent debuguer avec le print familier.
-	// debug est capture en CLOSURE depuis le sac __lw (encore present : ce prelude tourne avant
-	// objects.py, qui le retire) -- plus de globale debug(), et objects.py nettoie _lw_mk_print/_lwc.
+	// debug arrive en argument et reste en CLOSURE -- plus de globale debug().
 	private static final String PY_CONSOLE_SETUP =
-		"import builtins as _lwc\n"
-		+ "def _lw_mk_print(_d):\n"
+		"def _lw_console(_d):\n"
+		+ "    import builtins\n"
 		+ "    def _lw_print(*a, sep=' ', end='\\n', file=None, flush=False):\n"
 		// try/except autour de debug() : il peut lever (ex: contexte de combat incomplet) ; print ne doit
 		// JAMAIS faire echouer l'IA. Visible quand debug marche, silencieux sinon.
@@ -1380,8 +1366,8 @@ public class PolyglotEntityAI extends EntityAI {
 		+ "            _d(sep.join(str(_x) for _x in a))\n"
 		+ "        except Exception:\n"
 		+ "            pass\n"
-		+ "    return _lw_print\n"
-		+ "_lwc.print = _lw_mk_print(getattr(__lw, 'debug', None))\n";
+		+ "    builtins.print = _lw_print\n"
+		+ "_lw_console\n";
 
 	// Montage des fichiers du joueur en TETE de sys.path, evalue en DERNIER (apres tous les preludes de
 	// confiance : guard determinisme, charge, console, objects.py). Ainsi les modules sensibles sont deja
@@ -1391,25 +1377,18 @@ public class PolyglotEntityAI extends EntityAI {
 	//
 	// On monte DEUX chemins : le DOSSIER de l'entree (pour les imports FRERES quand l'IA est dans un
 	// sous-dossier, ex entryPath "MonIA/main.py" -> /ai/MonIA) en priorite, puis /ai (racine, pour les
-	// imports de package "MonIA.x" et les IA a plat). entryPath vient d'un chemin joueur -> echappe.
-	private static String pythonMountGuard(String entryPath) {
-		String dir = "/ai";
-		if (entryPath != null) {
-			int slash = entryPath.lastIndexOf('/');
-			if (slash >= 0) dir = PolyglotFileSystem.MOUNT + "/" + entryPath.substring(0, slash);
-		}
-		StringBuilder sb = new StringBuilder("import sys\n");
-		sb.append("for _p in [").append(pyStr("/ai")).append(", ").append(pyStr(dir)).append("]:\n");
-		sb.append("    while _p in sys.path: sys.path.remove(_p)\n");
-		sb.append("sys.path.insert(0, ").append(pyStr("/ai")).append(")\n");
-		if (!dir.equals("/ai")) sb.append("sys.path.insert(0, ").append(pyStr(dir)).append(")\n");
-		return sb.toString();
-	}
+	// imports de package "MonIA.x" et les IA a plat). Les dossiers arrivent en arguments : le texte du prelude
+	// reste constant, donc compile une fois.
+	private static final String PY_MOUNT =
+		"def _lw_mount(*dirs):\n"
+		+ "    import sys\n"
+		+ "    sys.path[:] = [*dirs, *(p for p in sys.path if p not in dirs)]\n"
+		+ "_lw_mount\n";
 
-	// Litteral chaine Python sur pour un chemin (echappe backslash et quote simple ; un chemin de fichier
-	// ne contient pas de saut de ligne).
-	private static String pyStr(String s) {
-		return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'";
+	private static Object[] pythonMountDirs(String entryPath) {
+		int slash = entryPath == null ? -1 : entryPath.lastIndexOf('/');
+		return slash < 0 ? new Object[] { PolyglotFileSystem.MOUNT }
+			: new Object[] { PolyglotFileSystem.mountPath(entryPath.substring(0, slash)), PolyglotFileSystem.MOUNT };
 	}
 
 	// API de combat orientee objet (me, Entity, Cell, Fight...) : couche guest au-dessus de l'API plate,
@@ -1637,6 +1616,7 @@ public class PolyglotEntityAI extends EntityAI {
 	 */
 	private void installDeterminismGuards() {
 		if ("js".equals(languageId)) {
+			PolyglotAPIBridge.installJs(context, this);
 			context.getBindings(languageId).putMember("__lw_random", (ProxyExecutable) args -> getRandom().getDouble());
 			context.getBindings(languageId).putMember("__lw_charge", chargeProxy());
 			context.getBindings(languageId).putMember("__lw_stdcosts_json", stdCostsJson());
@@ -1653,18 +1633,17 @@ public class PolyglotEntityAI extends EntityAI {
 			// Plage bornee a l'int : getLong caste en int et un (max-min+1) qui overflow renvoie 0.
 			long seed = getRandom().getLong(0, Integer.MAX_VALUE - 1);
 			context.getBindings(languageId).putMember("__lw_charge", chargeProxy());
-			context.getBindings(languageId).putMember("__lw_stdcosts_json", stdCostsJson());
 			evalPrelude("determinism", PY_DETERMINISM_GUARD).execute(seed);
 			evalPrelude("charge", PY_CHARGE_GUARD);
-			evalPrelude("console", PY_CONSOLE_SETUP);
+			evalPrelude("console", PY_CONSOLE_SETUP).execute(PolyglotAPIBridge.pythonFunction(this, "debug"));
 			if (PY_OBJECT_API != null) {
-				evalPrelude("objects", PY_OBJECT_API);
+				evalPrelude("objects", PY_OBJECT_API).execute(PolyglotAPIBridge.pythonMembers(this));
 			}
 			evalPrelude("native-costs", PY_NATIVE_COSTS);
 			installSequences(evalPrelude("seq", PY_SEQ));
 			captureChargeFlush();
 			// EN DERNIER : monte /ai + le dossier de l'entree en tete de path pour le code du joueur.
-			evalPrelude("mount", pythonMountGuard(entryPath));
+			evalPrelude("mount", PY_MOUNT).execute(pythonMountDirs(entryPath));
 		}
 	}
 
@@ -1714,7 +1693,7 @@ public class PolyglotEntityAI extends EntityAI {
 			// On importe+patche ICI les modules sensibles (random/os/time ; datetime en Python pur) AVANT tout
 			// montage des fichiers du joueur : une fois en cache dans sys.modules, un `import random`
 			// renverra la version seedee meme si le joueur a un fichier random.py (Python consulte
-			// sys.modules avant sys.path). Le montage de /ai se fait ensuite en TETE de path (PY_MOUNT_AI,
+			// sys.modules avant sys.path). Le montage de /ai se fait ensuite en TETE de path (PY_MOUNT,
 			// apres tous les preludes de confiance) pour que les fichiers du joueur (test.py, utils.py...)
 			// resolvent bien vers leur fichier, sans pouvoir masquer les modules deja proteges.
 			// PAS d'import de uuid ici : sous l'engine partage, `import uuid` retient ~8 Mo PAR

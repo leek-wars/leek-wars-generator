@@ -1,25 +1,19 @@
 # API de combat ORIENTÉE OBJET pour les IA polyglot Python (style stdlib objet LeekScript v5).
-# SEULE API exposée au joueur : le sac caché __lw (fonctions + constantes plates du bridge, cf
-# PolyglotAPIBridge) est capturé dans la closure de _lw_build puis RETIRÉ du scope main -> aucune
+# SEULE API exposée au joueur : les fonctions et constantes plates du bridge (cf
+# PolyglotAPIBridge.pythonMembers) arrivent en arguments et restent dans la closure de _lw_build -> aucune
 # fonction/constante plate n'est visible. Les noms publics (Fight, Entity, Weapon...) sont posés
 # sur BUILTINS : visibles depuis le fichier principal ET les modules importés du joueur.
 # Propriétés = lecture d'état, méthodes = actions/calculs.
 
-def _lw_build(G, NAMES):
+def _lw_build(members, constants):
     import builtins as B
 
-    # Capture du sac dans un porte-fonctions LOCAL : F.getLife est un attribut Python (rapide),
-    # là où G.getLife serait un readMember interop (aller-retour hôte potentiel) à CHAQUE appel.
-    # NAMES (liste triée fournie par le bridge) évite de dépendre de l'énumération des membres.
+    # Porte-fonctions LOCAL : F.getLife est un attribut Python (rapide), là où un membre d'un objet hôte
+    # serait un aller-retour à CHAQUE appel.
     class _FBox: pass
     F = _FBox()
-    _const_names = []
-    for _n in NAMES:
-        _n = str(_n)
-        _v = getattr(G, _n)
+    for _n, _v in members:
         setattr(F, _n, _v)
-        if not callable(_v):
-            _const_names.append(_n)
 
     def _cid(x):
         if isinstance(x, Cell):
@@ -863,9 +857,8 @@ def _lw_build(G, NAMES):
 
     # Range les constantes plates du bridge (WEAPON_*, EFFECT_*, STATE_*...) en membres OBJET, par
     # famille : ITEMS (WEAPON_/CHIP_) -> INSTANCES poolees camelCase (Weapon.pistol), le reste ->
-    # CATEGORIES en MAJUSCULES (Effect.DAMAGE, State.UNHEALABLE, Fight.Type.SOLO...). Prefixes composes
-    # (LAUNCH_TYPE_...) listes AVANT les simples. Les constantes sans famille (PI, SORT_*, TYPE_*...)
-    # ne sont PAS exposees : elles n'ont pas de sens en Python (math.pi, type()...).
+    # CATEGORIES en MAJUSCULES (Effect.DAMAGE, State.UNHEALABLE, Fight.Type.SOLO...). Les constantes sans
+    # famille (PI, SORT_*, TYPE_*...) ne sont PAS exposees : elles n'ont pas de sens en Python (math.pi, type()...).
     def _camel(s):
         parts = s.lower().split('_')
         return parts[0] + ''.join(p.capitalize() for p in parts[1:])
@@ -873,38 +866,38 @@ def _lw_build(G, NAMES):
     # Constantes attachees TELLES QUELLES a un conteneur (pas de prefixe a retirer).
     _EXACT = { 'OPERATIONS_LIMIT': System, 'INSTRUCTIONS_LIMIT': System,
                'CRITICAL_FACTOR': Fight, 'MAX_TURNS': Fight, 'SUMMON_LIMIT': Fight }
-    # (prefixe, 'item'|'cat', conteneur, poolfn_ou_souscategorie)
-    _RULES = [
-        ('WEAPON_', 'item', Weapon, _weap),
-        ('CHIP_', 'item', Chip, _chp),
-        ('LAUNCH_TYPE_', 'cat', Item, 'LaunchType'),
-        ('FIGHT_TYPE_', 'cat', Fight, 'Type'),
-        ('FIGHT_CONTEXT_', 'cat', Fight, 'Context'),
-        ('AREA_', 'cat', Item, 'Area'),
-        ('STAT_', 'cat', Entity, 'Stat'),
+    # prefixe -> ('item'|'cat', conteneur, poolfn_ou_souscategorie). Le plus long prefixe gagne
+    # (EFFECT_MODIFIER_ avant EFFECT_).
+    _RULES = {
+        'WEAPON_': ('item', Weapon, _weap),
+        'CHIP_': ('item', Chip, _chp),
+        'LAUNCH_TYPE_': ('cat', Item, 'LaunchType'),
+        'FIGHT_TYPE_': ('cat', Fight, 'Type'),
+        'FIGHT_CONTEXT_': ('cat', Fight, 'Context'),
+        'AREA_': ('cat', Item, 'Area'),
+        'STAT_': ('cat', Entity, 'Stat'),
         # Composants : des ids (Entity.Component.NEPHELIUM), directement utilisables dans setLoadout.
-        ('COMPONENT_', 'cat', Entity, 'Component'),
-        ('ENTITY_', 'cat', Entity, 'Type'),
-        ('CELL_', 'cat', Cell, 'Type'),
-        ('CHEST_', 'cat', Chest, 'Type'),
-        ('BULB_', 'cat', Bulb, 'Type'),
-        ('PLANT_', 'cat', Plant, 'Type'),
-        ('MOB_', 'cat', Mob, 'Type'),
-        ('BOSS_', 'cat', Fight, 'Boss'),
-        ('EROSION_', 'cat', Fight, 'Erosion'),
-        ('USE_', 'cat', Fight, 'Use'),
-        ('MESSAGE_', 'cat', Message, 'Type'),
-        ('MAP_', 'cat', Field, None),
+        'COMPONENT_': ('cat', Entity, 'Component'),
+        'ENTITY_': ('cat', Entity, 'Type'),
+        'CELL_': ('cat', Cell, 'Type'),
+        'CHEST_': ('cat', Chest, 'Type'),
+        'BULB_': ('cat', Bulb, 'Type'),
+        'PLANT_': ('cat', Plant, 'Type'),
+        'MOB_': ('cat', Mob, 'Type'),
+        'BOSS_': ('cat', Fight, 'Boss'),
+        'EROSION_': ('cat', Fight, 'Erosion'),
+        'USE_': ('cat', Fight, 'Use'),
+        'MESSAGE_': ('cat', Message, 'Type'),
+        'MAP_': ('cat', Field, None),
         # EFFECT_* melangeait trois familles a plat : les TYPES d'effet (DAMAGE, HEAL...), les
         # MODIFICATEURS (bitmask de effect.modifiers) et les CIBLES (bitmask de feature.targets).
-        # Les deux dernieres passent en sous-conteneurs. A garder AVANT 'EFFECT_' : le premier
-        # prefixe qui matche gagne.
-        ('EFFECT_MODIFIER_', 'cat', Effect, 'Modifier'),
-        ('EFFECT_TARGET_', 'cat', Effect, 'Target'),
-        ('EFFECT_', 'cat', Effect, None),
-        ('STATE_', 'cat', State, None),
-        ('COLOR_', 'cat', Color, None),
-    ]
+        # Les deux dernieres passent en sous-conteneurs.
+        'EFFECT_MODIFIER_': ('cat', Effect, 'Modifier'),
+        'EFFECT_TARGET_': ('cat', Effect, 'Target'),
+        'EFFECT_': ('cat', Effect, None),
+        'STATE_': ('cat', State, None),
+        'COLOR_': ('cat', Color, None),
+    }
 
     def _sub(container, name):
         # __dict__ (pas getattr) : Bulb(Entity) HERITERAIT Entity.Type ; sans ce test on polluerait
@@ -914,28 +907,28 @@ def _lw_build(G, NAMES):
             setattr(container, name, _NS())
         return container.__dict__[name]
 
-    for _k in _const_names:
-        _v = getattr(F, _k)
+    for _k, _v in constants:
         if _k in _EXACT:
             try: setattr(_EXACT[_k], _k, _v)
             except Exception: pass
             continue
-        for _p, _mode, _c, _extra in _RULES:
-            if _k.startswith(_p):
-                try:
-                    _name = _k[len(_p):]
-                    if _mode == 'item':
-                        # Alimente au passage _items_by_id (id -> instance), qui sert a Effect.item et
-                        # aux accesseurs Item.get/Weapon.get/Chip.get sans jamais rappeler l'hote.
-                        _inst = _extra(_v)
-                        _items_by_id[_v] = _inst
-                        setattr(_c, _camel(_name), _inst)
-                    else:
-                        _box = _c if _extra is None else _sub(_c, _extra)
-                        setattr(_box, _name, _v)
-                except Exception:
-                    pass  # nom reserve : on saute
-                break
+        _p = _k
+        while _p and _p not in _RULES: _p = _p[:_p.rfind('_', 0, -1) + 1]
+        if not _p: continue
+        _mode, _c, _extra = _RULES[_p]
+        try:
+            _name = _k[len(_p):]
+            if _mode == 'item':
+                # Alimente au passage _items_by_id (id -> instance), qui sert a Effect.item et
+                # aux accesseurs Item.get/Weapon.get/Chip.get sans jamais rappeler l'hote.
+                _inst = _extra(_v)
+                _items_by_id[_v] = _inst
+                setattr(_c, _camel(_name), _inst)
+            else:
+                _box = _c if _extra is None else _sub(_c, _extra)
+                setattr(_box, _name, _v)
+        except Exception:
+            pass  # nom reserve : on saute
 
     return {
         'Cell': Cell, 'Entity': Entity, 'Leek': Leek, 'Turret': Turret, 'Bulb': Bulb, 'Plant': Plant,
@@ -946,15 +939,14 @@ def _lw_build(G, NAMES):
     }
 
 
-# Les noms publics vont sur BUILTINS : visibles depuis le fichier principal ET les modules importes.
-import builtins as _lw_builtins
-for _lw_k, _lw_v in _lw_build(__lw, __lw_names).items():
-    setattr(_lw_builtins, _lw_k, _lw_v)
-# Nettoyage du scope main : ni le sac, ni le builder, ni les residus des preludes (console...) ne
-# doivent rester visibles du joueur. '_lw_k' en DERNIER (variable de la boucle).
-for _lw_k in ('__lw', '__lw_names', '_lw_build', '_lw_builtins', '_lwc',
-              '_lw_mk_print', '_lw_v', '_lw_k'):
-    try:
-        del globals()[_lw_k]
-    except Exception:
-        pass
+# Rendue à l'hôte, qui l'appelle avec les membres du bridge : nombre f de fonctions, puis nom, valeur, nom, valeur...
+# (les fonctions d'abord). sweepInternalNames retire ensuite les deux noms _lw_* du scope du joueur.
+def _lw_install(f, *members):
+    members = list(zip(members[::2], members[1::2]))
+    api = _lw_build(members, members[f:])
+    # Les noms publics vont sur BUILTINS : visibles depuis le fichier principal ET les modules importes.
+    import builtins
+    for name, value in api.items():
+        setattr(builtins, name, value)
+
+_lw_install

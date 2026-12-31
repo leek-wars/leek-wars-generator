@@ -3,10 +3,10 @@ package com.leekwars.generator.polyglot;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Value;
@@ -25,10 +25,11 @@ import leekscript.runner.LeekFunctions;
 import leekscript.runner.LeekRunException;
 
 /**
- * Expose l'API de combat (fonctions + constantes) a un contexte GraalVM, dans un SAC CACHE
- * {@code __lw} (+ la liste de ses noms {@code __lw_names}) plutot qu'en globales : l'API guest
- * est 100% ORIENTEE OBJET (objects.js / objects.py), qui consomme le sac puis le RETIRE du
- * scope global. Aucune fonction/constante plate n'est visible par le code joueur.
+ * Expose l'API de combat (fonctions + constantes) au prelude objet d'un contexte GraalVM, jamais en globales :
+ * l'API guest est 100% ORIENTEE OBJET. En JS, un SAC CACHE {@code __lw} (+ la liste de ses noms
+ * {@code __lw_names}) que objects.js consomme puis RETIRE du scope global ({@link #installJs}) ; en Python, les
+ * arguments d'un appel a objects.py ({@link #pythonMembers}). Aucune fonction/constante plate n'est visible par
+ * le code joueur.
  *
  * Resolution nom -&gt; methode Java (validee sur le code genere v4) :
  *   nom logique "Entity"/"Fight"/"Util"... -&gt; classe {@code com.leekwars.generator.classes.<Nom>Class}
@@ -55,30 +56,50 @@ public class PolyglotAPIBridge {
 	private static final Map<String, Integer> COSTS = new HashMap<>();
 	/** nom de fonction -&gt; (arite utilisateur -&gt; methode statique). Resolu une seule fois. */
 	private static final Map<String, Map<Integer, Method>> FUNCTIONS = resolveFunctions();
-	/** nom de constante -&gt; valeur (long pour les INT, double sinon). Resolu une seule fois. */
+	/** nom de constante -&gt; valeur (long pour les INT, double sinon), tries, sans ceux d'une fonction. Resolu une seule fois. */
 	private static final Map<String, Object> CONSTANTS = resolveConstants();
 
 	/**
 	 * Installe le sac d'API {@code __lw} (fonctions + constantes) et {@code __lw_names} (liste triee
-	 * des noms, pour iterer sans dependre de l'enumeration interop des membres). Les preludes objet
-	 * (objects.js / objects.py) capturent le contenu dans des closures puis SUPPRIMENT ces deux
+	 * des noms, pour iterer sans dependre de l'enumeration interop des membres). Le prelude objet
+	 * (objects.js) capture le contenu dans des closures puis SUPPRIME ces deux
 	 * bindings du scope global -> le code joueur ne voit que l'API objet.
 	 */
-	public static void install(Context context, String languageId, EntityAI ai) {
-		Value bindings = context.getBindings(languageId);
-		boolean python = "python".equals(languageId);
-		Map<String, Object> bag = new HashMap<>();
+	public static void installJs(Context context, EntityAI ai) {
+		Value bindings = context.getBindings("js");
+		Map<String, Object> bag = functions(ai, false);
+		bag.putAll(CONSTANTS);
+		bindings.putMember("__lw", ProxyObject.fromMap(bag));
+		bindings.putMember("__lw_names", ProxyArray.fromList(new ArrayList<Object>(bag.keySet())));
+	}
+
+	/**
+	 * Le meme contenu pour le prelude Python (objects.py), en arguments d'UN appel : nombre de fonctions, puis nom,
+	 * valeur, nom, valeur... (les fonctions d'abord). Lus dans un sac, ces quelque 900 membres traversaient l'isolate
+	 * un par un : un tiers du demarrage d'une IA.
+	 */
+	public static Object[] pythonMembers(EntityAI ai) {
+		Map<String, Object> functions = functions(ai, true);
+		List<Object> members = new ArrayList<>(1 + 2 * (functions.size() + CONSTANTS.size()));
+		members.add(functions.size());
+		functions.forEach((name, function) -> { members.add(name); members.add(function); });
+		CONSTANTS.forEach((name, value) -> { members.add(name); members.add(value); });
+		return members.toArray();
+	}
+
+	/** Une fonction de l'API, pour un prelude Python qui n'a besoin que d'elle. */
+	public static ProxyExecutable pythonFunction(EntityAI ai, String name) {
+		return makeProxy(ai, name, FUNCTIONS.get(name), true);
+	}
+
+	/** Les fonctions de l'API liees a cette IA, triees par nom. */
+	private static Map<String, Object> functions(EntityAI ai, boolean python) {
+		Map<String, Object> bag = new TreeMap<>();
 		for (Map.Entry<String, Map<Integer, Method>> entry : FUNCTIONS.entrySet()) {
 			bag.put(entry.getKey(), makeProxy(ai, entry.getKey(), entry.getValue(), python));
 		}
-		for (Map.Entry<String, Object> entry : CONSTANTS.entrySet()) {
-			bag.putIfAbsent(entry.getKey(), entry.getValue());
-		}
 		if (ai instanceof PolyglotEntityAI pai) installFileFunctions(bag, pai);
-		List<String> sorted = new ArrayList<>(bag.keySet());
-		Collections.sort(sorted);
-		bindings.putMember("__lw", ProxyObject.fromMap(bag));
-		bindings.putMember("__lw_names", ProxyArray.fromList(new ArrayList<Object>(sorted)));
+		return bag;
 	}
 
 	private static Map<String, Map<Integer, Method>> resolveFunctions() {
@@ -118,18 +139,17 @@ public class PolyglotAPIBridge {
 	}
 
 	private static Map<String, Object> resolveConstants() {
-		Map<String, Object> resolved = new HashMap<>();
+		Map<String, Object> resolved = new TreeMap<>();
 		// Constantes de COMBAT (prioritaires).
 		for (FightConstants c : FightConstants.values()) {
 			resolved.put(c.name(), constValue(c.getType(), c.getIntValue(), c.getValue()));
 		}
-		// Constantes STANDARD LeekScript (COLOR_*, PI, etc.) que les IA portees utilisent. Les noms
-		// deja reserves/non-modifiables dans le scope global du guest (Infinity/NaN en JS) sont
-		// rejetes par le try/catch d'install() : pas besoin de les filtrer ici (et c'est
-		// language-agnostique - en Python ils peuvent au contraire etre installes).
+		// Constantes STANDARD LeekScript (COLOR_*, PI, etc.) que les IA portees utilisent. Infinity/NaN en font partie
+		// sans risque : ces membres vont au prelude objet, jamais en globales.
 		for (leekscript.runner.LeekConstants c : leekscript.runner.LeekConstants.values()) {
 			resolved.putIfAbsent(c.name(), constValue(c.getType(), c.getIntValue(), c.getValue()));
 		}
+		resolved.keySet().removeAll(FUNCTIONS.keySet()); // a nom egal, la fonction gagne
 		return resolved;
 	}
 

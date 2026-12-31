@@ -12,6 +12,7 @@ import org.junit.Test;
 
 import com.leekwars.generator.leek.Leek;
 import com.leekwars.generator.leek.LeekLog;
+import com.leekwars.generator.polyglot.PolyglotAPIBridge;
 import com.leekwars.generator.polyglot.PolyglotEntityAI;
 import com.leekwars.generator.polyglot.PolyglotSandbox;
 
@@ -139,7 +140,7 @@ public class TestPythonSetupPressure extends FightTestBase {
 	/**
 	 * BISSECTION du setup Python (mode brut) : PRESSURE_STEPS = liste (separateur '|') des etapes de
 	 * PolyglotEntityAI.ensureContext a rejouer sur le contexte brut, dans l'ordre de la prod :
-	 * bridge (sac __lw), charge (__lw_charge), guard (determinisme), chargeguard, console, objects
+	 * charge (__lw_charge), guard (determinisme), chargeguard, console, objects
 	 * (prelude objects.py), plus import:&lt;module&gt; et exec:&lt;code&gt; (';' = retour a la ligne) pour
 	 * descendre dans la stdlib. Les textes prives sont lus par reflexion : c'est un instrument de
 	 * diagnostic, pas une API.
@@ -163,9 +164,6 @@ public class TestPythonSetupPressure extends FightTestBase {
 	}
 
 	private static void applySteps(org.graalvm.polyglot.Context c, PolyglotEntityAI ai, int i) throws Exception {
-		if (STEPS.contains("bridge")) {
-			com.leekwars.generator.polyglot.PolyglotAPIBridge.install(c, LANG, ai);
-		}
 		if (STEPS.contains("charge")) {
 			java.lang.reflect.Method m = PolyglotEntityAI.class.getDeclaredMethod("chargeProxy");
 			m.setAccessible(true);
@@ -201,10 +199,10 @@ public class TestPythonSetupPressure extends FightTestBase {
 			c.eval(LANG, (String) privateStatic("PY_CHARGE_GUARD"));
 		}
 		if (STEPS.contains("console")) {
-			c.eval(LANG, (String) privateStatic("PY_CONSOLE_SETUP"));
+			c.eval(LANG, (String) privateStatic("PY_CONSOLE_SETUP")).execute(PolyglotAPIBridge.pythonFunction(ai, "debug"));
 		}
 		if (STEPS.contains("objects")) {
-			c.eval(LANG, (String) privateStatic("PY_OBJECT_API"));
+			c.eval(LANG, (String) privateStatic("PY_OBJECT_API")).execute(PolyglotAPIBridge.pythonMembers(ai));
 		}
 	}
 
