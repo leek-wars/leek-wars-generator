@@ -1708,6 +1708,9 @@ public class PolyglotEntityAI extends EntityAI {
 			"import sys\n"
 			+ "import os, random, time\n"
 			+ "def _lw_determinism(seed):\n"
+			// Verrous d'import : un dictionnaire a references faibles, dont chaque import recreait ou non l'entree selon que
+			// le GC etait passe, a un cout different pour l'IA. Un seul fil : l'entree peut rester.
+			+ "    sys.modules['_frozen_importlib']._blocking_on = {}\n"
 			// Classe capturee : le joueur rebinde le nom global random (from random import random)
 			+ "    Random = random.Random\n"
 			+ "    r = Random(seed)\n"

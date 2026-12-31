@@ -60,6 +60,32 @@ public class TestPolyglotMultiFile extends FightTestBase {
 		return ai;
 	}
 
+	/**
+	 * Un import coute toujours autant, que le GC passe ou non entre deux imports : dans un contexte sur deux, l'IA alloue
+	 * 200 Mo avant de lire le compteur et d'importer.
+	 */
+	@Test
+	public void importCostDoesNotDependOnTheGc() throws Exception {
+		initFightOnly();
+		var files = new HashMap<String, String>();
+		var imports = new StringBuilder();
+		for (int i = 0; i < 40; i++) {
+			files.put("m" + i + ".py", "x = " + i + "\n");
+			imports.append("    for _ in range(garbage): bytearray(1 << 20)\n    o = System.operations\n    import m").append(i)
+				.append("\n    total += System.operations - o\n");
+		}
+		var costs = new java.util.TreeMap<Long, Integer>();
+		try (PolyglotSandbox sb = new PolyglotSandbox("python")) {
+			for (int context = 0; context < 12; context++) {
+				files.put("main.py", "garbage = " + (context % 2) * 5 + "\ndef turn():\n    total = 0\n" + imports + "    return total\n");
+				PolyglotEntityAI ai = multiFileAI(sb, "python", files, "main.py");
+				costs.merge(((Number) ai.runIA()).longValue(), 1, Integer::sum);
+				ai.dispose();
+			}
+		}
+		Assert.assertEquals("couts de 40 imports : " + costs, 1, costs.size());
+	}
+
 	/** endTurn() au premier niveau d'un module : son import échoue, mais le tour finit sans erreur, comme dans un script. */
 	@Test
 	public void endTurnAtTheTopOfAModule() throws Exception {
