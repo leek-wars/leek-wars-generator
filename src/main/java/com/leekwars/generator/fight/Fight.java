@@ -25,6 +25,7 @@ import com.leekwars.generator.outcome.Outcome;
 
 import leekscript.common.Error;
 import leekscript.compiler.AIFile;
+import leekscript.compiler.HotCuts;
 import leekscript.runner.values.FunctionLeekValue;
 
 public class Fight {
@@ -202,6 +203,7 @@ public class Fight {
 	public void startFight(boolean drawCheckLife) throws Exception {
 
 		initFight();
+		HotCuts.startFight();
 
 		for (var entity : state.getEntities().values()) {
 
