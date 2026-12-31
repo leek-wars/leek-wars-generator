@@ -549,6 +549,30 @@ public class TestPolyglotObjectApi extends FightTestBase {
 		}
 	}
 
+	/** Puce avant ou après la cible : même réponse, comme pour l'arme. */
+	@Test
+	public void chipHelpersAcceptBothOrders() throws Exception {
+		initFightOnly();
+		try (PolyglotSandbox sb = new PolyglotSandbox("js", "python")) {
+			Assert.assertEquals(true, eval(sb,
+				"var e = Fight.getNearestEnemy(), p = Chip.lightning;"
+				+ "var same = function(a, b) { return a.length === b.length && a.every(function(x, i) { return x === b[i]; }); };"
+				+ "me.chipCells(p, e).length > 0"
+				+ " && same(me.chipCells(p, e), me.chipCells(e, p)) && same(me.chipCells(p, e.cell), me.chipCells(e.cell, p))"
+				+ " && me.chipCell(p, e) === me.chipCell(e, p) && me.chipCell(p, e, [me.cell]) === me.chipCell(e, p, [me.cell])"
+				+ " && me.chipTargets(p, e.cell).length > 0 && same(me.chipTargets(p, e.cell), me.chipTargets(e.cell, p))"
+				+ " && me.canUseChip(p, e) === me.canUseChip(e, p) && me.canUseChipOnCell(p, e.cell) === me.canUseChipOnCell(e.cell, p);"));
+			Assert.assertEquals(Boolean.TRUE, evalPyBody(sb,
+				"    e = Fight.getNearestEnemy()\n"
+				+ "    p = Chip.lightning\n"
+				+ "    return (len(me.chipCells(p, e)) > 0\n"
+				+ "        and me.chipCells(p, e) == me.chipCells(e, p) and me.chipCells(p, e.cell) == me.chipCells(e.cell, p)\n"
+				+ "        and me.chipCell(p, e) is me.chipCell(e, p) and me.chipCell(p, e, [me.cell]) is me.chipCell(e, p, [me.cell])\n"
+				+ "        and len(me.chipTargets(p, e.cell)) > 0 and me.chipTargets(p, e.cell) == me.chipTargets(e.cell, p) == me.chipTargets(chip=p, cell=e.cell)\n"
+				+ "        and me.canUseChip(p, e) == me.canUseChip(e, p) and me.canUseChipOnCell(p, e.cell) == me.canUseChipOnCell(e.cell, p))\n"));
+		}
+	}
+
 	/**
 	 * les helpers d'arme acceptent une arme EXPLICITE en 2e argument (l'arme équipée par
 	 * défaut), comme les typages le documentent — `weaponCells(target, weapon?, ignoredCells?)`,

@@ -384,6 +384,24 @@ public class TestFightFunctionsV5 {
 		Assert.assertTrue(strictErrors(4, "integer? a = null; return [isAlly(a), getStates(a)];").contains("WARNING DANGEROUS_CONVERSION"));
 	}
 
+	/** `if (x == null) endTurn()` vaut un `return` pour les avertissements : la suite ne tourne que si x n'est pas null. */
+	@Test
+	public void endTurnNarrowsLikeReturn() throws Exception {
+		var warning = "WARNING DANGEROUS_CONVERSION";
+		var f = "function f(integer x) => integer { return x } integer? a = getNearestEnemy() ";
+		for (int version = 4; version <= 5; version++) {
+			for (var exit : List.of("endTurn()", "{ endTurn() }", "{ setRegister('a', 'b') endTurn() }", "return null")) {
+				Assert.assertFalse(version + exit, strictErrors(version, f + "if (a == null) " + exit + "; f(a)").contains(warning));
+				Assert.assertFalse(version + exit, strictErrors(version, f + "if (a == null || f(1) == 2) " + exit + "; f(a)").contains(warning));
+			}
+			// L'appel ne finit pas la branche, ou la variable est réécrite après
+			Assert.assertTrue(strictErrors(version, f + "if (a == null) { if (f(1) == 2) { endTurn() } } f(a)").contains(warning));
+			Assert.assertTrue(strictErrors(version, f + "if (a == null) endTurn(); a = null; f(a)").contains(warning));
+			Assert.assertTrue(strictErrors(version, f + "if (a != null) endTurn(); f(a)").contains(warning));
+			Assert.assertTrue(strictErrors(version, f + "if (a == null) surrender(); f(a)").contains(warning)); // sans effet hors test
+		}
+	}
+
 	@Test
 	public void reachableCellsKeepOrderAndStop() throws Exception {
 		var map = fight.getState().getMap();

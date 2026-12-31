@@ -112,10 +112,13 @@ def _lw_build(members, constants):
         return _cell(_weaponCall(F.getCellToUseWeaponOnCell, F.getCellToUseWeapon, target, weapon, ignoredCells))
     def _weaponCells(target, weapon=None, ignoredCells=None):
         return _cells(_weaponCall(F.getCellsToUseWeaponOnCell, F.getCellsToUseWeapon, target, weapon, ignoredCells))
+    # Comme pour l'arme, l'ordre inverse (target, chip) est accepte.
     def _chipCell(chip, target, ignoredCells=None):
+        if isinstance(target, Chip): chip, target = target, chip
         f = F.getCellToUseChipOnCell if isinstance(target, Cell) else F.getCellToUseChip
         return _cell(f(_cpid(chip), _unwrap(target)) if ignoredCells is None else f(_cpid(chip), _unwrap(target), _cidlist(ignoredCells)))
     def _chipCells(chip, target, ignoredCells=None):
+        if isinstance(target, Chip): chip, target = target, chip
         f = F.getCellsToUseChipOnCell if isinstance(target, Cell) else F.getCellsToUseChip
         return _cells(f(_cpid(chip), _unwrap(target)) if ignoredCells is None else f(_cpid(chip), _unwrap(target), _cidlist(ignoredCells)))
     # Entites touchees par une arme/puce lancee sur une cellule. Retour list[Entity]. La cible est une
@@ -123,7 +126,9 @@ def _lw_build(members, constants):
     def _weaponTargets(cell, weapon=None):
         if isinstance(cell, Weapon): cell, weapon = weapon, cell
         return _ents(F.getWeaponTargets(_cid(cell)) if weapon is None else F.getWeaponTargets(_wid(weapon), _cid(cell)))
-    def _chipTargets(chip, cell): return _ents(F.getChipTargets(_cpid(chip), _cid(cell)))
+    def _chipTargets(chip, cell):
+        if isinstance(cell, Chip): chip, cell = cell, chip
+        return _ents(F.getChipTargets(_cpid(chip), _cid(cell)))
 
     # Tout objet rendu au joueur est en LECTURE SEULE. Equivalent Python de l'Object.freeze du cote JS
     # (objects.js), pour la meme raison : les enveloppes sont POOLEES, donc sans garde un `c.id = 42`
@@ -529,8 +534,12 @@ def _lw_build(members, constants):
         def canUseWeaponOnCell(self, cell, weapon=None):
             if isinstance(cell, Weapon): cell, weapon = weapon, cell
             return F.canUseWeaponOnCell(_cid(cell)) if weapon is None else F.canUseWeaponOnCell(_wid(weapon), _cid(cell))
-        def canUseChip(self, chip, target): return F.canUseChip(_cpid(chip), _eid(target))
-        def canUseChipOnCell(self, chip, cell): return F.canUseChipOnCell(_cpid(chip), _cid(cell))
+        def canUseChip(self, chip, target):
+            if isinstance(target, Chip): chip, target = target, chip
+            return F.canUseChip(_cpid(chip), _eid(target))
+        def canUseChipOnCell(self, chip, cell):
+            if isinstance(cell, Chip): chip, cell = cell, chip
+            return F.canUseChipOnCell(_cpid(chip), _cid(cell))
         def resurrect(self, target, cell, chip=None):
             return F.resurrect(_eid(target), _cid(cell)) if chip is None else F.resurrect(_eid(target), _cid(cell), _cpid(chip))
         # Nombre d'utilisations de l'item (arme ou puce) par l'entité courante ce tour.

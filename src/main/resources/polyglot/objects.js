@@ -125,11 +125,14 @@
 		// case (routage automatique). Retour Cell / Cell[]. Args déballés (objets ou ids).
 		weaponCell: function (target, weapon, ignoredCells) { return cell(weaponCall(F.getCellToUseWeaponOnCell, F.getCellToUseWeapon, target, weapon, ignoredCells)); },
 		weaponCells: function (target, weapon, ignoredCells) { return cells(weaponCall(F.getCellsToUseWeaponOnCell, F.getCellsToUseWeapon, target, weapon, ignoredCells)); },
+		// Comme pour l'arme, l'ordre inverse (target, chip) est accepté.
 		chipCell: function (chip, target, ignoredCells) {
+			if (target instanceof Chip) { var swap = target; target = chip; chip = swap; }
 			var f = (target instanceof Cell) ? F.getCellToUseChipOnCell : F.getCellToUseChip;
 			return cell((ignoredCells == null) ? f(cpid(chip), unwrap(target)) : f(cpid(chip), unwrap(target), cidList(ignoredCells)));
 		},
 		chipCells: function (chip, target, ignoredCells) {
+			if (target instanceof Chip) { var swap = target; target = chip; chip = swap; }
 			var f = (target instanceof Cell) ? F.getCellsToUseChipOnCell : F.getCellsToUseChip;
 			return cells((ignoredCells == null) ? f(cpid(chip), unwrap(target)) : f(cpid(chip), unwrap(target), cidList(ignoredCells)));
 		},
@@ -139,7 +142,10 @@
 			if (c instanceof Weapon) { var swap = c; c = weapon; weapon = swap; }
 			return ents((weapon == null) ? F.getWeaponTargets(cid(c)) : F.getWeaponTargets(wid(weapon), cid(c)));
 		},
-		chipTargets: function (chip, c) { return ents(F.getChipTargets(cpid(chip), cid(c))); },
+		chipTargets: function (chip, c) {
+			if (c instanceof Chip) { var swap = c; c = chip; chip = swap; }
+			return ents(F.getChipTargets(cpid(chip), cid(c)));
+		},
 	};
 
 	// ---- Cell : une case du terrain ----
@@ -431,8 +437,14 @@
 			if (cell instanceof Weapon) { var swap = cell; cell = weapon; weapon = swap; }
 			return (weapon == null) ? F.canUseWeaponOnCell(cid(cell)) : F.canUseWeaponOnCell(wid(weapon), cid(cell));
 		}
-		canUseChip(chip, target) { return F.canUseChip(cpid(chip), eid(target)); }
-		canUseChipOnCell(chip, cell) { return F.canUseChipOnCell(cpid(chip), cid(cell)); }
+		canUseChip(chip, target) {
+			if (target instanceof Chip) { var swap = target; target = chip; chip = swap; }
+			return F.canUseChip(cpid(chip), eid(target));
+		}
+		canUseChipOnCell(chip, cell) {
+			if (cell instanceof Chip) { var swap = cell; cell = chip; chip = swap; }
+			return F.canUseChipOnCell(cpid(chip), cid(cell));
+		}
 		resurrect(target, cell, chip) { return (chip === undefined) ? F.resurrect(eid(target), cid(cell)) : F.resurrect(eid(target), cid(cell), cpid(chip)); }
 		// Nombre d'utilisations de l'item (arme ou puce) par l'entité courante ce tour.
 		itemUses(item) { return F.getItemUses(unwrap(item)); }

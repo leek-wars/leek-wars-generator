@@ -518,7 +518,7 @@ public class FightFunctions {
 		}).since(5);
 		method("getTurnOrder", "Fight", 100, true, Type.ARRAY_INT, new Type[0]);
 		method("getNextPlayers", "Fight", 100, true, Type.ARRAY_INT, new Type[0]);
-		method("endTurn", "Fight", 1, true, Type.VOID, new Type[0]);
+		method("endTurn", "Fight", 1, true, Type.VOID, new Type[0]).setNeverReturns();
 		method("surrender", "Fight", 1, true, Type.VOID, new Type[0]);
 		method("getCellToUseWeapon", "Fight", FightClass.FULL_SEARCH_COST, true, new CallableVersion[] {
 			new CallableVersion(Type.INT, new Type[] { Type.INT, Type.INT_OR_NULL, Type.ARRAY_INT_OR_NULL }),
