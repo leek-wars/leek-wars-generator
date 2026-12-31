@@ -26,6 +26,7 @@ import java.util.function.Supplier;
 import org.graalvm.nativebridge.MarshalledException;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
+import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.SandboxPolicy;
 import org.graalvm.polyglot.Value;
@@ -553,7 +554,7 @@ public class PolyglotSandbox implements AutoCloseable {
 		}
 		synchronized (PolyglotSandbox.class) {
 			if (pythonStdlibRoot == null && (pythonStdlibRetryAt == null || System.nanoTime() - pythonStdlibRetryAt >= 0)) {
-				try (Context boot = buildPastCollectedContextCleanup(Context.newBuilder("python").allowIO(IOAccess.ALL)::build, "python")) {
+				try (Context boot = buildPastCollectedContextCleanup(Context.newBuilder("python").allowHostAccess(HostAccess.NONE).allowIO(IOAccess.ALL)::build, "python")) {
 					pythonStdlibRoot = Path.of(boot.eval("python", "import sys; sys.prefix").asString()).toAbsolutePath().normalize();
 				} catch (Exception e) {
 					Log.w("PolyglotSandbox", "Racine de la stdlib Python introuvable, multi-fichiers Python coupe pour l'instant : " + e);
