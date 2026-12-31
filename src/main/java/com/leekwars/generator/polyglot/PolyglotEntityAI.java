@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -186,6 +187,7 @@ public class PolyglotEntityAI extends EntityAI {
 	private final String source;
 	private final PolyglotSandbox sandbox;
 	private final String entryPath;            // chemin LeekScript de l'entree (null = mono-fichier)
+	private String retainedKey;                // nom de cette IA dans RetainedSources, null = son code compile n'est pas garde
 	private final PolyglotFileSystem fileSystem; // fichiers du joueur montes (null = mono-fichier)
 	private final boolean jsModule;            // entree JS chargee comme module ES
 	private Context context;
@@ -585,6 +587,7 @@ public class PolyglotEntityAI extends EntityAI {
 			PolyglotEntityAI ai = new PolyglotEntityAI(languageId, source, entryPath, fs, sandbox);
 			ai.setEntity(entity);
 			ai.setLogs((LeekLog) entity.getLogs());
+			ai.retainedKey = languageId + ":" + file.getOwner() + ":" + entryPath;
 			return ai;
 		} catch (PolyglotSandbox.LanguageUnavailableException e) {
 			// Moteur du langage absent de ce serveur (image isolate manquante, plateforme non prise en
@@ -939,8 +942,12 @@ public class PolyglotEntityAI extends EntityAI {
 	 * URI : l'instrument n'exempte que les deux ensemble (image combined-13).
 	 */
 	public static Source preludeSource(String languageId, String name, String code) {
+		return RetainedSources.prelude(preludeSource(languageId, name, name, code));
+	}
+
+	private static Source preludeSource(String languageId, String name, String uri, String code) {
 		return Source.newBuilder(languageId, code, StatementCounter.PRELUDE_NAME_PREFIX + name)
-			.uri(java.net.URI.create(StatementCounter.PRELUDE_URI_SCHEME + ":" + name)).buildLiteral();
+			.uri(java.net.URI.create(StatementCounter.PRELUDE_URI_SCHEME + ":" + uri)).buildLiteral();
 	}
 
 	/**
@@ -949,7 +956,7 @@ public class PolyglotEntityAI extends EntityAI {
 	 * {@code lw:<nom>} et d'URI {@code lwprelude:<nom>} (cf {@link #preludeSource}). L'instrument
 	 * StatementCounter ne compte PAS ces sources : le joueur ne paie que son code, la stdlib, le cout LeekScript des
 	 * fonctions de combat et la facturation au prorata des builtins. Le code du joueur, lui, est
-	 * evalue par {@code context.eval(languageId, source)} sous un nom par defaut, donc compte.
+	 * evalue sous un nom par defaut (cf {@link #evalPlayer}), donc compte.
 	 */
 	private Value evalPrelude(String name, String code) {
 		return context.eval(preludeSource(languageId, name, code));
@@ -962,6 +969,15 @@ public class PolyglotEntityAI extends EntityAI {
 	 */
 	private void sweepInternalNames() {
 		evalPrelude("sweep", "js".equals(languageId) ? JS_SWEEP : PY_SWEEP);
+	}
+
+	/**
+	 * Script qui importe l'entree, garde avec elle : un par IA (son URI), car il ne retient que le dernier module
+	 * charge sous un chemin donne, et celui des autres IA avec.
+	 */
+	private Source moduleLoader() {
+		String uri = "module-load:" + UUID.nameUUIDFromBytes(String.valueOf(retainedKey).getBytes(StandardCharsets.UTF_8));
+		return RetainedSources.keep(retainedKey, RetainedSources.Role.ENTRY, preludeSource("js", "module-load", uri, JS_MODULE_LOAD));
 	}
 
 	private static final String JS_MODULE_LOAD =
@@ -993,7 +1009,7 @@ public class PolyglotEntityAI extends EntityAI {
 			// reexportee sans nom local (`export { jouer as turn }`, `export { turn } from './x.js'`).
 			// Promesse suivie par un porteur rendu a l'hote (pas de globale) ; fonctions sans parametre declare :
 			// ce code tourne dans le tour 1, et GraalJS compte des evenements aux parametres.
-			Value loading = evalPrelude("module-load", JS_MODULE_LOAD).execute(PolyglotFileSystem.mountPath(entryPath));
+			Value loading = context.eval(moduleLoader()).execute(PolyglotFileSystem.mountPath(entryPath));
 			evalPrelude("module-drain", "void 0;"); // draine les microtasks (eval du module + le .then)
 			Value loadError = loading.getMember("e");
 			if (turnEnded) throw super.stopTurn();
@@ -1006,7 +1022,12 @@ public class PolyglotEntityAI extends EntityAI {
 			}
 			return null; // un module ne renvoie pas de valeur (turn() resolue via global ou namespace)
 		}
-		return context.eval(languageId, flatSource(source)); // JS script / Python : eval direct
+		return evalPlayer(RetainedSources.Role.ENTRY, flatSource(source)); // JS script / Python : eval direct
+	}
+
+	/** Evalue du code du joueur tel quel, sous un nom par defaut (donc compte), et garde sa source. */
+	private Value evalPlayer(RetainedSources.Role role, String code) {
+		return context.eval(RetainedSources.keep(retainedKey, role, Source.create(languageId, code)));
 	}
 
 	/**
@@ -1057,9 +1078,9 @@ public class PolyglotEntityAI extends EntityAI {
 			// IIFE anonyme (scope frais) : evite la collision "already declared" d'une re-eval top-level.
 			if (!discardsResult()) return context.eval(languageId, "(function(){" + source + "\n})()");
 			if (discardedReplay == null) discardedReplay = "void (function(){" + source + "\n})()";
-			return context.eval(languageId, discardedReplay);
+			return evalPlayer(RetainedSources.Role.REPLAY, discardedReplay);
 		}
-		return context.eval(languageId, flatSource(source)); // Python (et autres) : re-eval brut
+		return evalPlayer(RetainedSources.Role.ENTRY, flatSource(source)); // Python (et autres) : re-eval brut
 	}
 
 	// Math.random tire dans le binding hote __lw_random, capture puis retire du global : le joueur ne

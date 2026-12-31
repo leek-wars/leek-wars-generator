@@ -891,6 +891,7 @@ public class PolyglotSandbox implements AutoCloseable {
 			return false;
 		}
 		LAST_PROBE.put(isolate, now);
+		if (isIsolateHeapExhausted(cause)) RetainedSources.release(languageOf(isolate));
 		boolean saturated = !probeIsolate(isolate);
 		if (saturated) {
 			markSaturated(isolate, "un contexte neuf ne peut plus allouer " + (PROBE_BYTES >> 20) + " Mo");
