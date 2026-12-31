@@ -167,6 +167,12 @@ public class TestPolyglotRamBudget extends FightTestBase {
 	}
 
 	/**
+	 * Tours laisses a la coupure ci-dessous : la mesure du retenu dure de 1 a 6 s, une IA rapide joue plus de 60 tours
+	 * pendant ce temps. Au-dela, la limite de RAM ne coupe plus.
+	 */
+	private static final int CUT_TURNS = 200;
+
+	/**
 	 * Une Map ou un dict de petits objets qui grossit tour apres tour est coupe a son cap RAM, avec l'erreur d'un
 	 * depassement : la mesure du retenu de sandbox.MaxHeapMemory, faite sur un autre thread pendant que l'IA alloue,
 	 * n'aboutissait pas sous le GC de l'isolate, et l'IA remplissait l'isolate partage par les combats du worker.
@@ -176,8 +182,8 @@ public class TestPolyglotRamBudget extends FightTestBase {
 		assumeImageMeasuresHeap();
 		initFightOnly();
 		leek.setCores(100);
-		assertCutAtTheCap(6, ".js", "const m = new Map(); let n = 0;\nfunction turn() {\n  for (let i = 0; i < 100_000; i++, n++) m.set(n, {a: n, b: n + 1});\n  return m.size;\n}\n", 60);
-		assertCutAtTheCap(6, ".py", PY_POINT + "d = {}\nn = 0\ndef turn():\n    global n\n    for i in range(100_000):\n        d[n] = P(n)\n        n += 1\n    return len(d)\n", 60);
+		assertCutAtTheCap(6, ".js", "const m = new Map(); let n = 0;\nfunction turn() {\n  for (let i = 0; i < 100_000; i++, n++) m.set(n, {a: n, b: n + 1});\n  return m.size;\n}\n", CUT_TURNS);
+		assertCutAtTheCap(6, ".py", PY_POINT + "d = {}\nn = 0\ndef turn():\n    global n\n    for i in range(100_000):\n        d[n] = P(n)\n        n += 1\n    return len(d)\n", CUT_TURNS);
 	}
 
 	/** Classe Python des entrees des tests de Map ci-dessus et ci-dessous. */
