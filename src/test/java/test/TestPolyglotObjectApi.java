@@ -918,6 +918,17 @@ public class TestPolyglotObjectApi extends FightTestBase {
 		Assert.assertTrue("leek2 (API objet) doit s'etre rapproche : " + s2 + " -> " + e2, e2 < s2);
 	}
 
+	/** useChip et useChipOnCell dans les deux ordres : les deux puces partent. */
+	@Test
+	public void useChipAcceptsBothOrders() throws Exception {
+		attachJsAI(leek1, "if (Fight.turn == 1) Registers.set('codes', '' + [me.useChip(me, Chip.shield), me.useChipOnCell(me.cell, Chip.helmet)]);");
+		attachPyAI(leek2, "if Fight.turn == 1: Registers.set('codes', str([me.useChip(me, Chip.shield), me.useChipOnCell(me.cell, Chip.helmet)]))");
+		runFight();
+		for (var leek : new Leek[] { leek1, leek2 }) {
+			Assert.assertTrue(leek.getName() + " : " + leek.getRegister("codes"), leek.getRegister("codes").matches("\\[?[12], ?[12]\\]?")); // SUCCESS ou CRITICAL
+		}
+	}
+
 	/**
 	 * Validation de bout en bout : une IA écrite ENTIÈREMENT en API objet (aucune fonction plate)
 	 * équipe une arme, se rapproche et tire — l'ennemi doit perdre des PV. Prouve que l'API objet

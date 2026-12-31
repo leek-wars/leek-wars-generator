@@ -114,6 +114,14 @@
 		return (ignoredCells == null) ? f(w, t) : f(w, t, cidList(ignoredCells));
 	}
 
+	// Pendant de weaponCall pour une puce : elle passe en premier, et l'ordre inverse (target, chip)
+	// est toléré de même.
+	function chipCall(onCell, onEntity, chip, target, ignoredCells) {
+		if (target instanceof Chip) { var swap = target; target = chip; chip = swap; }
+		var f = (target instanceof Cell) ? onCell : onEntity;
+		return (ignoredCells == null) ? f(cpid(chip), unwrap(target)) : f(cpid(chip), unwrap(target), cidList(ignoredCells));
+	}
+
 	// (topic 12040) Les six helpers de ciblage n'AGISSENT pas, ils interrogent la carte. La seule trace
 	// de l'entité courante y est un défaut : l'arme équipée quand aucune n'est précisée, et sa case, que
 	// le moteur ignore d'office. Les ranger sur `me` seul laissait croire qu'ils ne parlaient que de soi,
@@ -125,17 +133,8 @@
 		// case (routage automatique). Retour Cell / Cell[]. Args déballés (objets ou ids).
 		weaponCell: function (target, weapon, ignoredCells) { return cell(weaponCall(F.getCellToUseWeaponOnCell, F.getCellToUseWeapon, target, weapon, ignoredCells)); },
 		weaponCells: function (target, weapon, ignoredCells) { return cells(weaponCall(F.getCellsToUseWeaponOnCell, F.getCellsToUseWeapon, target, weapon, ignoredCells)); },
-		// Comme pour l'arme, l'ordre inverse (target, chip) est accepté.
-		chipCell: function (chip, target, ignoredCells) {
-			if (target instanceof Chip) { var swap = target; target = chip; chip = swap; }
-			var f = (target instanceof Cell) ? F.getCellToUseChipOnCell : F.getCellToUseChip;
-			return cell((ignoredCells == null) ? f(cpid(chip), unwrap(target)) : f(cpid(chip), unwrap(target), cidList(ignoredCells)));
-		},
-		chipCells: function (chip, target, ignoredCells) {
-			if (target instanceof Chip) { var swap = target; target = chip; chip = swap; }
-			var f = (target instanceof Cell) ? F.getCellsToUseChipOnCell : F.getCellsToUseChip;
-			return cells((ignoredCells == null) ? f(cpid(chip), unwrap(target)) : f(cpid(chip), unwrap(target), cidList(ignoredCells)));
-		},
+		chipCell: function (chip, target, ignoredCells) { return cell(chipCall(F.getCellToUseChipOnCell, F.getCellToUseChip, chip, target, ignoredCells)); },
+		chipCells: function (chip, target, ignoredCells) { return cells(chipCall(F.getCellsToUseChipOnCell, F.getCellsToUseChip, chip, target, ignoredCells)); },
 		// Entités touchées par une arme/puce lancée sur une cellule. Retour Entity[]. La cible est une
 		// CASE : une entité y est convertie en la sienne (cid), pas en son id.
 		weaponTargets: function (c, weapon) {
@@ -421,8 +420,15 @@
 		moveAwayFromLine(a, b, mp) { return (mp === undefined) ? F.moveAwayFromLine(cid(a), cid(b)) : F.moveAwayFromLine(cid(a), cid(b), mp); }
 		useWeapon(target) { return F.useWeapon(eid(target)); }
 		useWeaponOnCell(cell) { return F.useWeaponOnCell(cid(cell)); }
-		useChip(chip, target) { return (target === undefined) ? F.useChip(cpid(chip)) : F.useChip(cpid(chip), eid(target)); }
-		useChipOnCell(chip, cell) { return F.useChipOnCell(cpid(chip), cid(cell)); }
+		// Une puce passe d'abord ; ordre inverse toléré, ici comme dans canUseChip et chipTargets.
+		useChip(chip, target) {
+			if (target instanceof Chip) { var swap = target; target = chip; chip = swap; }
+			return (target === undefined) ? F.useChip(cpid(chip)) : F.useChip(cpid(chip), eid(target));
+		}
+		useChipOnCell(chip, cell) {
+			if (cell instanceof Chip) { var swap = cell; cell = chip; chip = swap; }
+			return F.useChipOnCell(cpid(chip), cid(cell));
+		}
 		setWeapon(weapon) { return F.setWeapon(wid(weapon)); }
 		say(message) { return F.say(message); }
 		// Fait dire « lama » à l'entité (trophée).

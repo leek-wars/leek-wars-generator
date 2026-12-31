@@ -100,6 +100,13 @@ def _lw_build(members, constants):
         if w is None: return None
         return f(w, t) if ignoredCells is None else f(w, t, _cidlist(ignoredCells))
 
+    # Pendant de _weaponCall pour une puce : elle passe en premier, et l'ordre inverse (target, chip)
+    # est tolere de meme.
+    def _chipCall(onCell, onEntity, chip, target, ignoredCells):
+        if isinstance(target, Chip): chip, target = target, chip
+        f = onCell if isinstance(target, Cell) else onEntity
+        return f(_cpid(chip), _unwrap(target)) if ignoredCells is None else f(_cpid(chip), _unwrap(target), _cidlist(ignoredCells))
+
     # (topic 12040) Les six helpers de ciblage n'AGISSENT pas, ils interrogent la carte. La seule
     # trace de l'entite courante y est un defaut : l'arme equipee quand aucune n'est precisee, et sa
     # case, que le moteur ignore d'office. Les ranger sur `me` seul laissait croire qu'ils ne
@@ -112,15 +119,10 @@ def _lw_build(members, constants):
         return _cell(_weaponCall(F.getCellToUseWeaponOnCell, F.getCellToUseWeapon, target, weapon, ignoredCells))
     def _weaponCells(target, weapon=None, ignoredCells=None):
         return _cells(_weaponCall(F.getCellsToUseWeaponOnCell, F.getCellsToUseWeapon, target, weapon, ignoredCells))
-    # Comme pour l'arme, l'ordre inverse (target, chip) est accepte.
     def _chipCell(chip, target, ignoredCells=None):
-        if isinstance(target, Chip): chip, target = target, chip
-        f = F.getCellToUseChipOnCell if isinstance(target, Cell) else F.getCellToUseChip
-        return _cell(f(_cpid(chip), _unwrap(target)) if ignoredCells is None else f(_cpid(chip), _unwrap(target), _cidlist(ignoredCells)))
+        return _cell(_chipCall(F.getCellToUseChipOnCell, F.getCellToUseChip, chip, target, ignoredCells))
     def _chipCells(chip, target, ignoredCells=None):
-        if isinstance(target, Chip): chip, target = target, chip
-        f = F.getCellsToUseChipOnCell if isinstance(target, Cell) else F.getCellsToUseChip
-        return _cells(f(_cpid(chip), _unwrap(target)) if ignoredCells is None else f(_cpid(chip), _unwrap(target), _cidlist(ignoredCells)))
+        return _cells(_chipCall(F.getCellsToUseChipOnCell, F.getCellsToUseChip, chip, target, ignoredCells))
     # Entites touchees par une arme/puce lancee sur une cellule. Retour list[Entity]. La cible est une
     # CASE : une entite y est convertie en la sienne (_cid), pas en son id.
     def _weaponTargets(cell, weapon=None):
@@ -519,9 +521,13 @@ def _lw_build(members, constants):
             return F.moveAwayFromLine(_cid(a), _cid(b)) if mp is None else F.moveAwayFromLine(_cid(a), _cid(b), mp)
         def useWeapon(self, target): return F.useWeapon(_eid(target))
         def useWeaponOnCell(self, cell): return F.useWeaponOnCell(_cid(cell))
+        # Une puce passe d'abord ; ordre inverse tolere, ici comme dans canUseChip et chipTargets.
         def useChip(self, chip, target=None):
+            if isinstance(target, Chip): chip, target = target, chip
             return F.useChip(_cpid(chip)) if target is None else F.useChip(_cpid(chip), _eid(target))
-        def useChipOnCell(self, chip, cell): return F.useChipOnCell(_cpid(chip), _cid(cell))
+        def useChipOnCell(self, chip, cell):
+            if isinstance(cell, Chip): chip, cell = cell, chip
+            return F.useChipOnCell(_cpid(chip), _cid(cell))
         def setWeapon(self, weapon): return F.setWeapon(_wid(weapon))
         def say(self, message): return F.say(message)
         # Fait dire « lama » à l'entité (trophée).
