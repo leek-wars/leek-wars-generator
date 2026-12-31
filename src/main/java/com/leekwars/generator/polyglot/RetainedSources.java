@@ -32,13 +32,14 @@ public final class RetainedSources {
 	private static final Map<String, Source> PRELUDES = new ConcurrentHashMap<>();
 
 	/**
-	 * Une IA qui ne joue plus est oubliee au bout de ce temps, au passage de la suivante. Pas de minuterie : sans
-	 * combat, l'isolate ne fait pas de GC et ne rendrait rien.
+	 * Une IA qui ne joue plus est oubliee au bout de ce temps, au passage de la suivante. Part du temps des IA jouee
+	 * moins de 2 h apres leur combat precedent (prod, 31/12/2026) : 97 % en JS/TS, 92 % en Python ; moins de 30 min :
+	 * 88 et 77 %. Pas de minuterie : sans combat, l'isolate ne fait pas de GC et ne rendrait rien.
 	 */
-	private static final long MAX_IDLE_NANOS = 30 * 60_000_000_000L;
+	private static final long MAX_IDLE_NANOS = 120 * 60_000_000_000L;
 
 	/** IA gardees au plus, tous langages confondus (POLYGLOT_RETAINED_AIS ; 0 : aucune). */
-	private static int maxPlayers = Integer.parseInt(System.getenv().getOrDefault("POLYGLOT_RETAINED_AIS", "64"));
+	private static int maxPlayers = Math.max(0, Integer.parseInt(System.getenv().getOrDefault("POLYGLOT_RETAINED_AIS", "64")));
 
 	/** Par IA (« langage:... »), la derniere jouee en dernier. Verrou de cette table, de ses valeurs et de maxPlayers. */
 	private static final LinkedHashMap<String, Player> PLAYERS = new LinkedHashMap<>(16, 0.75f, true);
@@ -95,7 +96,7 @@ public final class RetainedSources {
 	public static int reset(int max) {
 		synchronized (PLAYERS) {
 			int before = maxPlayers;
-			maxPlayers = max;
+			maxPlayers = Math.max(0, max);
 			PLAYERS.clear();
 			return before;
 		}
